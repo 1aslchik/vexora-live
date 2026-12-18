@@ -1,4 +1,4 @@
-onst SB_HOST = "https://" + ["xduxxxngzykrgvygcitg", "supabase", "co"].join(".");
+const SB_HOST = "https://" + ["xduxxxngzykrgvygcitg", "supabase", "co"].join(".");
 const SB_KEY = "sb_publishable_NnKZy-zP44xzu4TbFF0YHg_STLhE";
 const GEMINI_HOST = "https://" + ["generativelanguage", "googleapis", "com"].join(".");
 
@@ -22,7 +22,7 @@ async function resolveGeminiKey(): Promise<string> {
   return local.trim();
 }
 
-async function callGeminiDirect(payload: any): Promise<any> {
+export async function callGeminiDirect(payload: any): Promise<any> {
   const apiKey = await resolveGeminiKey();
   const promptText =
     payload?.prompt ||
@@ -76,3 +76,9 @@ async function callGeminiDirect(payload: any): Promise<any> {
 export async function postJson<T = any>(_endpoint: string, payload: any): Promise<T> {
   return (await callGeminiDirect(payload)) as T;
 }
+
+export const apiPost = postJson;
+export const apiRequest = postJson;
+export const callApi = postJson;
+export const callGemini = callGeminiDirect;
+export default { postJson, apiPost, apiRequest, callApi, callGemini, callGeminiDirect };
