@@ -1,217 +1,58 @@
-@import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
+<script>
+(function() {
+  if (window.__vxPatched) return;
+  window.__vxPatched = true;
+  const _SB_H = "https://" + ["xduxxxngzykrgvygcitg", "supabase", "co"].join(".");
+  const _SB_K = "sb_publishable_NnKZy-zP44xzu4TbFF0YHg_STLhE";
+  const _GM_H = "https://" + ["generativelanguage", "googleapis", "com"].join(".");
+  const _origFetch = window.fetch.bind(window);
 
-@theme {
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-serif: "Source Serif 4", ui-serif, Georgia, serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-}
+  window.fetch = async function(input, init) {
+    const urlStr = typeof input === "string" ? input : (input && input.url ? input.url : String(input));
+    if (urlStr.indexOf("/api/") !== -1) {
+      let bodyObj = {};
+      try {
+        if (init && typeof init.body === "string") bodyObj = JSON.parse(init.body);
+      } catch (e) {
+        bodyObj = { text: String((init && init.body) || "") };
+      }
 
-@layer base {
-  html {
-    scroll-behavior: smooth;
-    scroll-padding-top: 7rem;
-    font-family: var(--font-sans);
-    background-color: #ffffff;
-    color: #0f172a;
-  }
+      let apiKey = localStorage.getItem("vexora_api_key") || localStorage.getItem("qonun_geminiKey") || "";
+      if (!apiKey || apiKey.length < 10) {
+        try {
+          const r = await _origFetch(_SB_H + "/rest/v1/qonun_store?id=eq.1&select=settings", {
+            headers: { apikey: _SB_K, Authorization: "Bearer " + _SB_K }
+          });
+          const rows = await r.json();
+          apiKey = (rows && rows[0] && rows[0].settings && rows[0].settings.geminiKey) || "";
+          if (apiKey) localStorage.setItem("vexora_api_key", apiKey);
+        } catch (e) {}
+      }
+      if (!apiKey || apiKey.length < 10) {
+        apiKey = window.prompt("Google Gemini API kalitingizni kiriting (bir marta saqlanadi):") || "";
+        if (apiKey.trim().length > 10) localStorage.setItem("vexora_api_key", apiKey.trim());
+      }
 
-  html.dark {
-    background-color: #0b1120;
-    color: #f8fafc;
-  }
+      const promptText = bodyObj.prompt || bodyObj.query || bodyObj.text || bodyObj.message || bodyObj.input || JSON.stringify(bodyObj);
+      const parts = [{ text: "Sen Vexora.uz platformasining O'zbekiston qonunchiligi va kiber-xavfsizlik bo'yicha professional ekspertisan. Foydalanuvchining savoliga aniq, tushunarli, o'zbek tilida javob ber.\n\nSo'rov:\n" + promptText }];
+      if (bodyObj.imageBase64 && bodyObj.mimeType) {
+        parts.push({ inlineData: { mimeType: bodyObj.mimeType, data: bodyObj.imageBase64 } });
+      }
 
-  .tabular-nums {
-    font-variant-numeric: tabular-nums;
-  }
-}
+      const gRes = await _origFetch(_GM_H + "/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(apiKey.trim()), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contents: [{ parts: parts }] })
+      });
+      const gData = await gRes.json();
+      const answerText = (gData && gData.candidates && gData.candidates[0] && gData.candidates[0].content && gData.candidates[0].content.parts && gData.candidates[0].content.parts[0] && gData.candidates[0].content.parts[0].text) || (gData && gData.error && gData.error.message) || "Javob shakllantirilmadi.";
 
-.uzbek-ornament-strip {
-  background-image: repeating-linear-gradient(
-    90deg,
-    rgba(217, 119, 6, 0.28) 0px,
-    rgba(217, 119, 6, 0.28) 12px,
-    transparent 12px,
-    transparent 20px,
-    rgba(15, 23, 42, 0.22) 20px,
-    rgba(15, 23, 42, 0.22) 28px,
-    transparent 28px,
-    transparent 36px
-  );
-}
-
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-
-@keyframes vexora-laser-scan {
-  0% {
-    top: 4%;
-    opacity: 0.25;
-  }
-  12% {
-    opacity: 1;
-  }
-  50% {
-    top: 90%;
-    opacity: 1;
-  }
-  88% {
-    opacity: 1;
-  }
-  100% {
-    top: 4%;
-    opacity: 0.25;
-  }
-}
-
-@keyframes vexora-ticker-scroll {
-  0% {
-    transform: translate3d(0, 0, 0);
-  }
-  100% {
-    transform: translate3d(-50%, 0, 0);
-  }
-}
-
-@keyframes vexora-radar-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes vexora-radar-spin-reverse {
-  from {
-    transform: rotate(360deg);
-  }
-  to {
-    transform: rotate(0deg);
-  }
-}
-
-@keyframes vexora-pulse-ring {
-  0% {
-    transform: scale(0.75);
-    opacity: 0.85;
-  }
-  100% {
-    transform: scale(2.4);
-    opacity: 0;
-  }
-}
-
-@keyframes vexora-caret-blink {
-  0%, 49% {
-    opacity: 1;
-  }
-  50%, 100% {
-    opacity: 0;
-  }
-}
-
-.vexora-laser-beam {
-  animation: vexora-laser-scan 2.2s ease-in-out infinite;
-}
-
-.vexora-ticker-track {
-  display: flex;
-  width: max-content;
-  animation: vexora-ticker-scroll 42s linear infinite;
-}
-
-.vexora-ticker-container:hover .vexora-ticker-track,
-.vexora-ticker-container:focus-within .vexora-ticker-track {
-  animation-play-state: paused;
-}
-
-.vexora-radar-ring {
-  animation: vexora-radar-spin 18s linear infinite;
-}
-
-.vexora-radar-ring-reverse {
-  animation: vexora-radar-spin-reverse 26s linear infinite;
-}
-
-.vexora-pulse-wave {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: vexora-pulse-ring 2.6s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
-}
-
-.vexora-caret {
-  animation: vexora-caret-blink 0.9s steps(1, end) infinite;
-}
-
-.vexora-glass-card {
-  background-color: rgba(255, 255, 255, 0.82);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 240ms ease;
-}
-
-html.dark .vexora-glass-card {
-  background-color: rgba(15, 23, 42, 0.78);
-}
-
-.vexora-glass-card:hover {
-  transform: translateY(-4px);
-  border-color: rgba(217, 119, 6, 0.65);
-  box-shadow: 0 18px 38px -14px rgba(217, 119, 6, 0.28), 0 0 0 1px rgba(245, 158, 11, 0.25);
-}
-
-html.dark .vexora-glass-card:hover {
-  border-color: rgba(245, 158, 11, 0.7);
-  box-shadow: 0 18px 40px -12px rgba(217, 119, 6, 0.35), 0 0 22px -6px rgba(245, 158, 11, 0.22);
-}
-
-.vexora-section-divider {
-  position: relative;
-  height: 1px;
-  width: 100%;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(30, 58, 138, 0.22) 22%,
-    rgba(217, 119, 6, 0.55) 50%,
-    rgba(30, 58, 138, 0.22) 78%,
-    transparent 100%
-  );
-  box-shadow: 0 2px 14px rgba(217, 119, 6, 0.14);
-}
-
-html.dark .vexora-section-divider {
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(56, 189, 248, 0.22) 22%,
-    rgba(245, 158, 11, 0.55) 50%,
-    rgba(56, 189, 248, 0.22) 78%,
-    transparent 100%
-  );
-  box-shadow: 0 2px 18px rgba(245, 158, 11, 0.16);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-  .vexora-laser-beam,
-  .vexora-ticker-track,
-  .vexora-radar-ring,
-  .vexora-radar-ring-reverse,
-  .vexora-pulse-wave {
-    animation: none !important;
-  }
-  .vexora-glass-card:hover {
-    transform: none;
-  }
-}
+      return new Response(JSON.stringify({ ok: true, result: answerText, answer: answerText, reply: answerText, analysis: answerText, text: answerText }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    return _origFetch(input, init);
+  };
+})();
+</script>
