@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="g" x1="12" y1="8" x2="52" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE68A" />
+      <stop offset="30%" stop-color="#FBBF24" />
+      <stop offset="70%" stop-color="#D97706" />
+      <stop offset="100%" stop-color="#B45309" />
+    </linearGradient>
+    <linearGradient id="gl" x1="16" y1="16" x2="34" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF3C7" />
+      <stop offset="50%" stop-color="#FBBF24" />
+      <stop offset="100%" stop-color="#D97706" />
+    </linearGradient>
+    <linearGradient id="nb" x1="32" y1="6" x2="32" y2="59" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#13203B" />
+      <stop offset="55%" stop-color="#0B1120" />
+      <stop offset="100%" stop-color="#050814" />
+    </linearGradient>
+  </defs>
+  <path d="M32 3L55 11.5L58 31.5C58 45.2 46.8 54.6 32 61C17.2 54.6 6 45.2 6 31.5L9 11.5L32 3Z" fill="url(#g)" />
+  <path d="M32 6.2L52.2 13.7L54.8 31.2C54.8 43.2 44.8 51.4 32 57.3C19.2 51.4 9.2 43.2 9.2 31.2L11.8 13.7L32 6.2Z" fill="url(#nb)" />
+  <path d="M32 6.2L52.2 13.7L54.8 31.2C54.8 43.2 44.8 51.4 32 57.3V6.2Z" fill="#1E3A8A" fill-opacity="0.22" />
+  <path d="M32 10.5L35.4 14L32 17.5L28.6 14L32 10.5Z" fill="url(#gl)" />
+  <path d="M17.2 19.5H24.2L32 39.4L29.1 47.4L17.2 19.5Z" fill="url(#gl)" />
+  <path d="M46.8 19.5H39.8L32 39.4V49.2L46.8 19.5Z" fill="url(#g)" />
+  <path d="M29.1 47.4L32 39.4V49.2L29.1 47.4Z" fill="#B45309" />
+</svg>

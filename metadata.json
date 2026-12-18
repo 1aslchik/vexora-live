@@ -1,0 +1,6 @@
+{
+  "name": "QonunAI",
+  "description": "O‘zbekiston fuqarolari uchun zamonaviy AI huquqiy maslahatchi, shartnoma tahlilchisi, jarima kalkulyatori va shaxsiy yuridik yordamchi platformasi.",
+  "requestFramePermissions": ["microphone", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
