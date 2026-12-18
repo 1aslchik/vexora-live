@@ -15,20 +15,20 @@ export default defineConfig(() => {
     },
     plugins: [
       react({
-        refreshExclude: disableHmr ? [/.*/] : undefined,
+        refreshExclude: disableHmr ? new Array(/.*/) : undefined,
       }),
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
         manifestFilename: 'manifest.json',
-        includeAssets: [
+        includeAssets: new Array(
           'favicon.svg',
           'icon.svg',
           'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
-          'pwa-maskable-512x512.png',
-        ],
+          'pwa-maskable-512x512.png'
+        ),
         manifest: {
           id: '/',
           name: 'Vexora — Huquqiy va Kiber-Himoya',
@@ -41,7 +41,7 @@ export default defineConfig(() => {
           start_url: '/',
           scope: '/',
           lang: 'uz',
-          icons: [
+          icons: new Array(
             {
               src: '/pwa-192x192.png',
               sizes: '192x192',
@@ -59,14 +59,14 @@ export default defineConfig(() => {
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
-            },
-          ],
+            }
+          ),
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globPatterns: new Array('**/*.{js,css,html,ico,png,svg,woff,woff2}'),
           navigateFallback: isProd ? '/index.html' : null,
-          navigateFallbackDenylist: [/^\/api\//],
-          runtimeCaching: [
+          navigateFallbackDenylist: new Array(/^\/api\//),
+          runtimeCaching: new Array(
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
@@ -77,7 +77,7 @@ export default defineConfig(() => {
                   maxAgeSeconds: 60 * 60 * 24 * 365,
                 },
                 cacheableResponse: {
-                  statuses:,
+                  statuses: new Array(0, 200),
                 },
               },
             },
@@ -91,11 +91,11 @@ export default defineConfig(() => {
                   maxAgeSeconds: 60 * 60 * 24 * 365,
                 },
                 cacheableResponse: {
-                  statuses:,
+                  statuses: new Array(0, 200),
                 },
               },
-            },
-          ],
+            }
+          ),
         },
         devOptions: {
           enabled: true,
