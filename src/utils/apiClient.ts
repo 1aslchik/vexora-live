@@ -82,3 +82,4 @@ export const apiRequest = postJson;
 export const callApi = postJson;
 export const callGemini = callGeminiDirect;
 export default { postJson, apiPost, apiRequest, callApi, callGemini, callGeminiDirect };
+}
