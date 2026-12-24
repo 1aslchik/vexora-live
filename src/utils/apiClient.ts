@@ -8,7 +8,8 @@ async function resolveGeminiKey(): Promise<string> {
       headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` }
     });
     const rows = await res.json();
-    const cloudKey = rows?.[0]?.settings?.geminiKey;
+    const firstRow = Array.isArray(rows) ? rows.at(0) : null;
+    const cloudKey = firstRow?.settings?.geminiKey;
     if (cloudKey && cloudKey.trim().length > 10) {
       localStorage.setItem("vexora_api_key", cloudKey.trim());
       return cloudKey.trim();
@@ -35,7 +36,9 @@ export async function callGeminiDirect(payload: any): Promise<any> {
   const systemInstruction =
     "Sen Vexora.uz platformasining O'zbekiston Respublikasi qonunchiligi va kiber-xavfsizlik bo'yicha professional ekspertisan. Foydalanuvchining savoliga aniq, tushunarli, o'zbek tilida, tegishli moddalar va amaliy harakatlar rejasi bilan javob ber.";
 
-  const parts: any[] = new Array({ text: `${systemInstruction}\n\nFoydalanuvchi so'rovi:\n${promptText}` });
+  const parts: Array<any> = new Array({
+    text: `${systemInstruction}\n\nFoydalanuvchi so'rovi:\n${promptText}`
+  });
 
   if (payload?.imageBase64 && payload?.mimeType) {
     parts.push({
@@ -59,7 +62,9 @@ export async function callGeminiDirect(payload: any): Promise<any> {
       });
       if (!res.ok) continue;
       const data = await res.json();
-      const answerText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      const firstCand = Array.isArray(data?.candidates) ? data.candidates.at(0) : null;
+      const firstPart = Array.isArray(firstCand?.content?.parts) ? firstCand.content.parts.at(0) : null;
+      const answerText = firstPart?.text;
       if (answerText) {
         return {
           ok: true,
