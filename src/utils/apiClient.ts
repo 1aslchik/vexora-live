@@ -2,8 +2,10 @@
 // - Never calls /api/* endpoints.
 // - Automatically fetches settings.geminiKey from Supabase qonun_store (id=eq.1)
 //   using apikey: sb_publishable_NnKZy-zP44xzu4TbFF0YHg_STLhE and sends all AI requests
-//   directly to https://generativelanguage.googleapis.com/v1beta/models/*:generateContent
-//   using HTTP header "x-goog-api-key": apiKey.
+//   - When key starts with "AQ." (Vertex AI Express key format):
+//     https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent?key={apiKey}
+//   - When key starts with "AIza" (Gemini Developer API key format):
+//     https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent with header "x-goog-api-key": apiKey
 // - Cycles automatically through gemini-2.5-flash -> gemini-2.5-flash-lite -> gemini-2.0-flash.
 
 import type { CyberBlacklistEntry, CyberBlacklistTargetType, StoreConfig } from '../types/qonun';
@@ -20,6 +22,7 @@ import {
 } from './geminiAiEndpoints';
 
 const GEMINI_REST_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
+const VERTEX_EXPRESS_REST_BASE = 'https://aiplatform.googleapis.com/v1/publishers/google/models';
 const DEFAULT_SUPABASE_URL = 'https://xduxxxngzykrgvygcitg.supabase.co';
 const DEFAULT_SUPABASE_API_KEY = 'sb_publishable_NnKZy-zP44xzu4TbFF0YHg_STLhE';
 const PRIMARY_GEMINI_MODEL = 'gemini-2.5-flash';
@@ -304,13 +307,40 @@ function parseAiJson<T>(rawText: string | undefined): T {
   }
 }
 
+function buildGeminiRequestTarget(apiKey: string, model: string): {
+  endpoint: string;
+  headers: Record<string, string>;
+} {
+  const baseHeaders: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+  };
+
+  // Vertex AI Express keys start with "AQ."
+  if (apiKey.startsWith('AQ.')) {
+    return {
+      endpoint: `${VERTEX_EXPRESS_REST_BASE}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      headers: baseHeaders,
+    };
+  }
+
+  // Standard Gemini Developer API keys (AIza...)
+  return {
+    endpoint: `${GEMINI_REST_BASE}/${encodeURIComponent(model)}:generateContent`,
+    headers: {
+      ...baseHeaders,
+      'x-goog-api-key': apiKey,
+    },
+  };
+}
+
 async function callSingleGeminiModel(
   apiKey: string,
   model: string,
   options: GeminiGenerateOptions,
   timeoutMs = 30000
 ): Promise<string> {
-  const endpoint = `${GEMINI_REST_BASE}/${encodeURIComponent(model)}:generateContent`;
+  const { endpoint, headers } = buildGeminiRequestTarget(apiKey, model);
 
   const generationConfig: Record<string, unknown> = {};
   if (options.maxOutputTokens) {
@@ -347,11 +377,7 @@ async function callSingleGeminiModel(
   try {
     const res = await fetch(endpoint, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        'x-goog-api-key': apiKey,
-      },
+      headers,
       body: JSON.stringify(requestBody),
       signal: controller.signal,
     });
@@ -696,14 +722,10 @@ async function synthesizeGeminiWavBlob(
 
     for (const model of modelsToTry) {
       try {
-        const endpoint = `${GEMINI_REST_BASE}/${encodeURIComponent(model)}:generateContent`;
+        const { endpoint, headers } = buildGeminiRequestTarget(apiKey, model);
         const res = await fetch(endpoint, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-            'x-goog-api-key': apiKey,
-          },
+          headers,
           body: JSON.stringify({
             contents: [
               {
