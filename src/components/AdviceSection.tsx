@@ -9,6 +9,7 @@ import { postApiJson } from '../utils/apiClient';
 import { addInspectionHistoryItem } from '../utils/storage';
 import { TypewriterText } from './TypewriterText';
 import { QuickPetitionBuilder } from './QuickPetitionBuilder';
+import { VoiceDictationButton } from './VoiceDictationButton';
 
 interface AdviceSectionProps {
   bhmAmount: number;
@@ -195,9 +196,16 @@ export const AdviceSection: React.FC<AdviceSectionProps> = ({
             </div>
 
         <form onSubmit={handleAsk} className="mt-6 bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-md p-6">
-          <label htmlFor="legal-question" className="block text-sm font-semibold text-[#0F172A] dark:text-slate-200">
-            Huquqiy vaziyatingizni tasvirlang
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="legal-question" className="block text-sm font-semibold text-[#0F172A] dark:text-slate-200">
+              Huquqiy vaziyatingizni tasvirlang
+            </label>
+            <VoiceDictationButton
+              onTranscript={(spoken) =>
+                setQuestion((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken))
+              }
+            />
+          </div>
           <textarea
             id="legal-question"
             rows={4}

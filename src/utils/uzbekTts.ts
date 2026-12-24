@@ -1,4 +1,3 @@
-// Shared Single-Voice Uzbek Speech Controller (strictly 1.0x speed, <=160 char chunks chained via onended until the very last word, ZERO speechSynthesis)
 import { loadAutoVoice, saveAutoVoice } from './storage';
 
 let activeAudio: HTMLAudioElement | null = null;
@@ -51,9 +50,12 @@ export function stopUzbekSpeech(): void {
   speechToken += 1;
   clearActiveAudioElement();
 
-  // Silence any legacy browser speech only — never invoke .speak()
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    window.speechSynthesis.cancel();
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // ignore synthesis cancel errors
+    }
   }
 
   notifyListeners(null);
@@ -67,68 +69,72 @@ export function subscribeSpeechState(cb: (playingId: string | null) => void): ()
 }
 
 export function normalizeUzbekTtsPronunciation(text: string): string {
-  return text.replace(/vexora/gi, 'Veksora');
-}
-
-export function splitInto160CharChunks(text: string): string[] {
-  const MAX_LEN = 160;
-  const normalized = normalizeUzbekTtsPronunciation(text)
-    .replace(/[*#`]/g, '')
+  return text
+    .replace(/vexora/gi, 'Veksora')
+    .replace(/[‘’ʻʼ`]/g, "'")
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+    .replace(/[*#_~`<>[\]{}|\\]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+export function splitIntoShortSentences(text: string, maxLen = 140): string[] {
+  const normalized = normalizeUzbekTtsPronunciation(text);
   if (!normalized) return [];
 
   const rawSentences = normalized
-    .split(/(?<=[.!?;:\n])\s+/)
+    .split(/(?<=[.!?;\n])\s+/)
     .map((s) => s.trim())
     .filter(Boolean);
 
   const chunks: string[] = [];
-  let buffer = '';
 
-  const pushOversizedSentence = (sentence: string) => {
+  const pushOversized = (sentence: string) => {
     let remaining = sentence.trim();
-    while (remaining.length > MAX_LEN) {
-      let cut = remaining.lastIndexOf(', ', MAX_LEN);
-      if (cut < 50) {
-        cut = remaining.lastIndexOf(' ', MAX_LEN);
-      }
-      if (cut < 30) {
-        cut = MAX_LEN;
-      }
+    while (remaining.length > maxLen) {
+      let cut = remaining.lastIndexOf(', ', maxLen);
+      if (cut < 40) cut = remaining.lastIndexOf(' ', maxLen);
+      if (cut < 25) cut = maxLen;
       chunks.push(remaining.slice(0, cut).trim());
       remaining = remaining.slice(cut).replace(/^[,\s]+/, '').trim();
     }
-    if (remaining) {
-      chunks.push(remaining);
-    }
+    if (remaining) chunks.push(remaining);
   };
 
   for (const sentence of rawSentences) {
-    if (sentence.length > MAX_LEN) {
-      if (buffer) {
-        chunks.push(buffer);
-        buffer = '';
-      }
-      pushOversizedSentence(sentence);
-      continue;
-    }
-
-    const candidate = buffer ? `${buffer} ${sentence}` : sentence;
-    if (candidate.length <= MAX_LEN) {
-      buffer = candidate;
+    if (sentence.length > maxLen) {
+      pushOversized(sentence);
     } else {
-      if (buffer) chunks.push(buffer);
-      buffer = sentence;
+      chunks.push(sentence);
     }
   }
 
-  if (buffer) {
-    chunks.push(buffer);
+  return chunks;
+}
+
+function pickBestVoice(): { voice: SpeechSynthesisVoice | null; lang: string } {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    return { voice: null, lang: 'uz-UZ' };
+  }
+  const voices = window.speechSynthesis.getVoices();
+  if (!voices.length) {
+    return { voice: null, lang: 'uz-UZ' };
   }
 
-  // Return ALL chunks without truncation so every single word is read to the end
-  return chunks;
+  const uzVoice = voices.find((v) => v.lang.toLowerCase().startsWith('uz'));
+  if (uzVoice) return { voice: uzVoice, lang: uzVoice.lang };
+
+  const trVoice = voices.find((v) => v.lang.toLowerCase().startsWith('tr'));
+  if (trVoice) return { voice: trVoice, lang: trVoice.lang };
+
+  const ruVoice = voices.find(
+    (v) =>
+      v.lang.toLowerCase().startsWith('ru') &&
+      /google|microsoft|yandex|natural|enhanced/i.test(v.name)
+  ) || voices.find((v) => v.lang.toLowerCase().startsWith('ru'));
+  if (ruVoice) return { voice: ruVoice, lang: ruVoice.lang };
+
+  return { voice: voices[0] || null, lang: voices[0]?.lang || 'uz-UZ' };
 }
 
 export async function playExclusiveAudioUrl(url: string, id = 'voice-judge-audio'): Promise<boolean> {
@@ -162,62 +168,82 @@ export async function playExclusiveAudioUrl(url: string, id = 'voice-judge-audio
   });
 }
 
-function playStreamedSentence(chunks: string[], index: number, id: string, myToken: number): void {
+function speakSentenceQueue(
+  chunks: string[],
+  index: number,
+  id: string,
+  myToken: number
+): void {
   if (myToken !== speechToken || index >= chunks.length) {
     if (myToken === speechToken) {
-      clearActiveAudioElement();
       notifyListeners(null);
     }
     return;
   }
 
-  clearActiveAudioElement();
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    notifyListeners(null);
+    return;
+  }
 
-  const streamUrl = `/api/tts-stream?text=${encodeURIComponent(chunks[index])}`;
-  const audio = new Audio(streamUrl);
-  audio.defaultPlaybackRate = 1.0;
-  audio.playbackRate = 1.0;
-  activeAudio = audio;
-  notifyListeners(id);
+  const synth = window.speechSynthesis;
+  const utterance = new SpeechSynthesisUtterance(chunks[index]);
+  const { voice, lang } = pickBestVoice();
+  if (voice) {
+    utterance.voice = voice;
+  }
+  utterance.lang = lang;
+  utterance.rate = 0.98;
+  utterance.pitch = 1.0;
+  utterance.volume = 1.0;
 
-  audio.onended = () => {
-    if (myToken !== speechToken) return;
+  let finished = false;
+  const finishAndNext = () => {
+    if (finished || myToken !== speechToken) return;
+    finished = true;
     if (index + 1 < chunks.length) {
-      playStreamedSentence(chunks, index + 1, id, myToken);
+      window.setTimeout(() => {
+        speakSentenceQueue(chunks, index + 1, id, myToken);
+      }, 65);
     } else {
-      clearActiveAudioElement();
       notifyListeners(null);
     }
   };
 
-  audio.onerror = () => {
-    if (myToken !== speechToken) return;
-    if (index + 1 < chunks.length) {
-      playStreamedSentence(chunks, index + 1, id, myToken);
-    } else {
-      if (activeAudio === audio) activeAudio = null;
-      notifyListeners(null);
-    }
-  };
+  utterance.onend = finishAndNext;
+  utterance.onerror = finishAndNext;
 
-  void audio.play().catch(() => {
-    if (activeAudio === audio) {
-      activeAudio = null;
+  try {
+    if (synth.paused) {
+      synth.resume();
     }
+    notifyListeners(id);
+    synth.speak(utterance);
+  } catch {
     if (myToken === speechToken) {
       notifyListeners(null);
     }
-  });
+  }
 }
 
 export async function speakUzbekText(text: string, id: string): Promise<void> {
-  const spokenText = normalizeUzbekTtsPronunciation(text);
-  const chunks = splitInto160CharChunks(spokenText);
+  const chunks = splitIntoShortSentences(text, 140);
   if (chunks.length === 0) return;
 
+  // Strictly cancel every previous audio stream & speech utterance so nothing overlaps or crackles
   stopUzbekSpeech();
   const myToken = speechToken;
-  playStreamedSentence(chunks, 0, id, myToken);
+
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    notifyListeners(null);
+    return;
+  }
+
+  // Wait a brief tick after cancel() so browser audio engine resets cleanly
+  window.setTimeout(() => {
+    if (myToken !== speechToken) return;
+    speakSentenceQueue(chunks, 0, id, myToken);
+  }, 40);
 }
 
 export async function speakAutoUzbekText(text: string, id: string): Promise<void> {

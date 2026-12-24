@@ -25,6 +25,7 @@ const KEYS = {
   CYBER_BLACKLIST: 'vexora_cyber_blacklist_v1',
   REDEEMED_CODES: 'vexora_redeemed_codes_v1',
   CYBER_MONITOR_PROFILE: 'vexora_cyber_monitor_profile_v1',
+  HOLIDAY_EFFECTS: 'vexora_holiday_effects_v1',
 };
 
 export const FREE_CYBER_DAILY_LIMIT = 5;
@@ -451,6 +452,23 @@ export function saveCyberMonitorProfile(
     // ignore storage error
   }
   return next;
+}
+
+export function loadHolidayEffectsEnabled(): boolean {
+  try {
+    const val = localStorage.getItem(KEYS.HOLIDAY_EFFECTS);
+    return val === 'false' ? false : true;
+  } catch {
+    return true;
+  }
+}
+
+export function saveHolidayEffectsEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(KEYS.HOLIDAY_EFFECTS, enabled ? 'true' : 'false');
+  } catch {
+    // ignore storage error
+  }
 }
 
 

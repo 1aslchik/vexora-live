@@ -1,39 +1,39 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Crown,
-  PhoneCall,
-  Lock,
-  Unlock,
-  KeyRound,
-  Siren,
-  Upload,
-  FileText,
-  Download,
-  Printer,
-  CheckCircle2,
-  Loader2,
-  Mic,
-  Square,
-  Volume2,
-  Send,
-  Copy,
-  Trash2,
-  ClipboardCheck,
-  ExternalLink,
   AlertOctagon,
-  Users,
-  Compass,
-  Gavel,
-  ShieldAlert,
-  FileX2,
-  Globe2,
-  Zap,
-  SearchCheck,
-  Receipt,
+  Bot,
+  CheckCircle2,
+  Copy,
+  Crown,
+  Download,
+  ExternalLink,
   Eye,
-  ShoppingBag,
-  ShieldCheck,
+  FileText,
+  FileX2,
+  FolderOpen,
+  Gavel,
+  Globe2,
+  KeyRound,
+  Loader2,
+  Lock,
+  Mic,
+  PhoneCall,
+  Printer,
   QrCode,
+  Receipt,
+  SearchCheck,
+  Send,
+  ShieldAlert,
+  ShieldCheck,
+  ShoppingBag,
+  Smartphone,
+  Square,
+  Trash2,
+  Unlock,
+  Upload,
+  Users,
+  Volume2,
+  Zap,
 } from 'lucide-react';
 import type { FamilyMember, RegionalCourt, UserAccount, VaultItemMeta } from '../types/qonun';
 import { isProActive } from '../utils/holidays';
@@ -53,9 +53,9 @@ import {
 } from '../utils/storage';
 import { downloadAsWordDoc, printAsPdf } from '../utils/docExport';
 import { SpeakButton } from './SpeakButton';
+import { VoiceDictationButton } from './VoiceDictationButton';
 import { playExclusiveAudioUrl, speakUzbekText } from '../utils/uzbekTts';
 import { reportAction } from '../utils/actionFeedback';
-import { ProLegalMapNavigator } from './ProLegalMapNavigator';
 import { ProCourtSimulator } from './ProCourtSimulator';
 import { ProScamChecker } from './ProScamChecker';
 import { ProAnnulmentWizard } from './ProAnnulmentWizard';
@@ -67,9 +67,9 @@ import { ProDeepfakeDetector } from './ProDeepfakeDetector';
 import { ProShopTrustChecker } from './ProShopTrustChecker';
 import { ProPasswordSecurityRadar } from './ProPasswordSecurityRadar';
 import { VexoraQrBadgeSection } from './VexoraQrBadgeSection';
-import { SosEmergencyPanel } from './SosEmergencyPanel';
 import { ProVipCard3D } from './ProVipCard3D';
 import { VexoraPersonalCyberMonitor } from './VexoraPersonalCyberMonitor';
+import { ProCaseMemoryVault } from './ProCaseMemoryVault';
 import { ApiError, postApiJson } from '../utils/apiClient';
 
 function base64ToBlobUrl(base64: string, mimeType: string): string {
@@ -97,6 +97,8 @@ interface ProWorkspaceProps {
   openActivateSignal?: number;
 }
 
+const TELEGRAM_ADD_GROUP_URL = 'https://t.me/vexora_rasmiy_bot?startgroup=true';
+
 const PRO_DOC_TEMPLATES = [
   'Da’vo arizasi (Fuqarolik ishlari bo‘yicha sudga)',
   'Ma’muriy shikoyat (YPX jarimasi ustidan)',
@@ -118,20 +120,69 @@ const PRO_DOC_TEMPLATES = [
 const COURT_PREP_STEPS = [
   {
     step: '01. Sudgacha hujjatlar paketi',
-    detail: 'Pasport asl nusxasi, da’vo arizasi (2 nusxa), davlat boji kvitansiyasi, shartnoma va barcha dalillarni (chek, audio, yozishmalar) tartiblab papkaga soling.',
+    detail:
+      'Pasport asl nusxasi, da’vo arizasi (2 nusxa), davlat boji kvitansiyasi, shartnoma va barcha dalillarni (chek, audio, yozishmalar) tartiblab papkaga soling.',
   },
   {
     step: '02. Sud zaliga kirish va nutq odobi',
-    detail: 'Sudya zalga kirganda o‘rningizdan turing. Murojaat qilganda faqat «Hurmatli sudya!» deb boshlang, qolgan tomonning gapini bo‘lmang.',
+    detail:
+      'Sudya zalga kirganda o‘rningizdan turing. Murojaat qilganda faqat «Hurmatli sudya!» deb boshlang, qarshi tomonning gapini bo‘lmang.',
   },
   {
     step: '03. Dalillarni asoslash va kodeksga tayanish',
-    detail: 'Hissiyotga berilmay, aniq sana, summa va moddalarni ayting. «Men O‘zbekiston Fuqarolik kodeksining ...-moddasiga asosan talab qilaman» iborasini qo‘llang.',
+    detail:
+      'Hissiyotga berilmay, aniq sana, summa va moddalarni ayting. «Men O‘zbekiston Fuqarolik kodeksining ...-moddasiga asosan talab qilaman» iborasini qo‘llang.',
   },
   {
     step: '04. Qaror va apellyatsiya muddati',
-    detail: 'Sud qaroridan norozi bo‘lsangiz, qaror topshirilgan kundan boshlab qonunda belgilangan muddatda (fuqarolik ishlarida 1 oy, ma’muriy ishda 10–20 kun) apellyatsiya shikoyati bering.',
+    detail:
+      'Sud qaroridan norozi bo‘lsangiz, qaror topshirilgan kundan boshlab qonunda belgilangan muddatda (fuqarolik ishlarida 1 oy, ma’muriy ishda 10–20 kun) apellyatsiya shikoyati bering.',
   },
+];
+
+type ProToolId =
+  | 'voice'
+  | 'vault'
+  | 'docs'
+  | 'pretenziya'
+  | 'family'
+  | 'court-sim'
+  | 'scam-check'
+  | 'annulment'
+  | 'migration'
+  | 'utility'
+  | 'cyber-detective'
+  | 'fake-receipt'
+  | 'deepfake'
+  | 'shop-trust'
+  | 'password-radar'
+  | 'qr-badge'
+  | 'memory'
+  | 'activate';
+
+const PRO_TOOL_TABS: Array<{
+  id: ProToolId;
+  label: string;
+  icon: React.FC<{ className?: string }>;
+}> = [
+  { id: 'voice', label: '1. Ovozli Sudya', icon: PhoneCall },
+  { id: 'vault', label: '2. Yuridik Seyf (PIN)', icon: Lock },
+  { id: 'docs', label: '4. 15 Hujjat & Sud Rejasi', icon: FileText },
+  { id: 'pretenziya', label: '5. Pretenziya Xati', icon: AlertOctagon },
+  { id: 'family', label: '6. Oila Himoyasi', icon: Users },
+  { id: 'court-sim', label: '8. Sud Simulyatori', icon: Gavel },
+  { id: 'scam-check', label: '9. Firibgarni Fosh Qilish', icon: ShieldAlert },
+  { id: 'annulment', label: '10. Jarima / Qarzni Bekor Qilish', icon: FileX2 },
+  { id: 'migration', label: '11. Mehnat Migratsiyasi', icon: Globe2 },
+  { id: 'utility', label: '12. Kommunal Qarz Himoyasi', icon: Zap },
+  { id: 'cyber-detective', label: '13. Kiber-Detektiv', icon: SearchCheck },
+  { id: 'fake-receipt', label: '14. Soxta Chek Fosh Qiluvchi', icon: Receipt },
+  { id: 'deepfake', label: '15. Deepfake Radari', icon: Eye },
+  { id: 'shop-trust', label: '16. Do‘kon / Kanal Reytingi', icon: ShoppingBag },
+  { id: 'password-radar', label: '17. Email & Parol Radari', icon: ShieldCheck },
+  { id: 'qr-badge', label: '18. QR Himoya Yorlig‘i', icon: QrCode },
+  { id: 'memory', label: 'AI Yurist Xotirasi', icon: FolderOpen },
+  { id: 'activate', label: '19. Tezkor Faollashtirish', icon: Crown },
 ];
 
 export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
@@ -151,45 +202,34 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
   const effectiveUserName = userName || account?.name || '';
   const proStatus = isProActive(account, new Date(), familyGrantedEmails);
   const activatePanelRef = useRef<HTMLDivElement | null>(null);
-  const [activeTool, setActiveTool] = useState<
-    | 'voice'
-    | 'vault'
-    | 'sos'
-    | 'docs'
-    | 'pretenziya'
-    | 'family'
-    | 'map'
-    | 'court-sim'
-    | 'scam-check'
-    | 'annulment'
-    | 'migration'
-    | 'utility'
-    | 'cyber-detective'
-    | 'fake-receipt'
-    | 'deepfake'
-    | 'shop-trust'
-    | 'password-radar'
-    | 'qr-badge'
-    | 'activate'
-  >(openActivateSignal > 0 ? 'activate' : 'voice');
+  const [activeTool, setActiveTool] = useState<ProToolId>(
+    openActivateSignal > 0 ? 'activate' : 'voice'
+  );
 
-  // 1. Receipt & PRO Code Activation state
+  // Receipt & PRO Code Activation state
   const [receiptLoading, setReceiptLoading] = useState(false);
   const [receiptError, setReceiptError] = useState('');
-  const [receiptResult, setReceiptResult] = useState<{ ok: boolean; message: string; issuedProCode?: string } | null>(null);
+  const [receiptResult, setReceiptResult] = useState<{
+    ok: boolean;
+    message: string;
+    issuedProCode?: string;
+  } | null>(null);
   const [copiedCard, setCopiedCard] = useState(false);
   const [copiedProCode, setCopiedProCode] = useState(false);
+  const [copiedShareCode, setCopiedShareCode] = useState(false);
   const [proCodeInput, setProCodeInput] = useState('');
   const [proCodeLoading, setProCodeLoading] = useState(false);
   const [proCodeError, setProCodeError] = useState('');
   const [proCodeSuccess, setProCodeSuccess] = useState('');
 
-  // 2. Voice Judge state
+  // 1. Voice Judge state
   const [voiceRecording, setVoiceRecording] = useState(false);
   const [voiceProcessing, setVoiceProcessing] = useState(false);
   const [voiceError, setVoiceError] = useState('');
   const [voiceInputText, setVoiceInputText] = useState('');
-  const [voiceMessages, setVoiceMessages] = useState<Array<{ role: 'user' | 'judge'; text: string; audioUrl?: string }>>([
+  const [voiceMessages, setVoiceMessages] = useState<
+    Array<{ role: 'user' | 'judge'; text: string; audioUrl?: string }>
+  >([
     {
       role: 'judge',
       text: 'Assalomu alaykum! Men Vexora Ovozli Sudya maslahatchisiman. Muammongizni mikrofon orqali gapirib bering, men sizga sof o‘zbek tilida ovozli tushuntirib beraman.',
@@ -198,7 +238,7 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
   const voiceRecorderRef = useRef<MediaRecorder | null>(null);
   const voiceChunksRef = useRef<BlobPart[]>([]);
 
-  // 3. Vault PIN & Files state
+  // 2. Vault PIN & Files state
   const [pinHash, setPinHash] = useState<string | null>(() => getStoredVaultPinHash());
   const [vaultUnlocked, setVaultUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState('');
@@ -213,7 +253,7 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
   const [vaultCat, setVaultCat] = useState<VaultItemMeta['category']>('shartnoma');
   const [vaultUploadBusy, setVaultUploadBusy] = useState(false);
 
-  // 5. 15 Document Constructor state
+  // 4. 15 Document Constructor state
   const [docTemplate, setDocTemplate] = useState(PRO_DOC_TEMPLATES[0]);
   const [docCourtId, setDocCourtId] = useState(regionalCourts[0]?.id || '');
   const [docFullName, setDocFullName] = useState(account?.name || '');
@@ -227,7 +267,7 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
   const [docError, setDocError] = useState('');
   const [generatedDoc, setGeneratedDoc] = useState('');
 
-  // 6. Pretenziya (Official Warning Letter) state
+  // 5. Pretenziya (Official Warning Letter) state
   const [pretRecipientType, setPretRecipientType] = useState('Qarzdor jismoniy shaxsga');
   const [pretSenderName, setPretSenderName] = useState(account?.name || '');
   const [pretSenderPhone, setPretSenderPhone] = useState('');
@@ -239,7 +279,7 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
   const [pretError, setPretError] = useState('');
   const [pretResult, setPretResult] = useState('');
 
-  // 7. Family Protection (1 PRO -> 3 people: owner + 2 family emails)
+  // 6. Family Protection (1 Code — 3 Devices: owner + 2 family members)
   const [familyMembers, setFamilyMembers] = useState<FamilyMember[]>(() => loadFamilyMembers());
   const [famName, setFamName] = useState('');
   const [famRelation, setFamRelation] = useState('Ota-onam');
@@ -265,7 +305,7 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
     }
   }, [account, docFullName]);
 
-  // --- Receipt Verification (1-5 seconds) -> Issues 1-month PRO code ---
+  // --- Receipt Verification ---
   const handleReceiptUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -306,7 +346,9 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
         } else {
           setReceiptResult({
             ok: false,
-            message: data.reason || 'Yuklangan rasm haqiqiy to‘lov chekiga o‘xshamadi. Iltimos, aniq chek skrinshotini yuklang.',
+            message:
+              data.reason ||
+              'Yuklangan rasm haqiqiy to‘lov chekiga o‘xshamadi. Iltimos, aniq chek skrinshotini yuklang.',
           });
         }
       } catch (err) {
@@ -318,7 +360,7 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
     reader.readAsDataURL(file);
   };
 
-  // --- Bir Martalik PRO / VIP Kodini Faollashtirish ---
+  // --- PRO / VIP Code Activation ---
   const handleRedeemProCode = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = proCodeInput.trim();
@@ -349,7 +391,6 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
       setProCodeInput('');
       reportAction('PRO obuna faollashtirildi');
     } catch (err) {
-      // Server aniq rad etgan bo'lsa (masalan 409 ALREADY_USED yoki 400 noto'g'ri kod), hech qachon faollashtirmaymiz
       if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
         if (err.code === 'ALREADY_USED') {
           markCodeUsedLocally(normalized);
@@ -358,9 +399,10 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
         return;
       }
 
-      // Faqat tarmoq/server uzilganda lokal tekshiruv
       if (normalized !== 'ASLIDDIN-VIP-2026' && isCodeUsedLocally(normalized)) {
-        setProCodeError('❌ Bu kod allaqachon boshqa foydalanuvchi tomonidan ishlatilgan (bir martalik kod)!');
+        setProCodeError(
+          '❌ Bu kod allaqachon boshqa foydalanuvchi tomonidan ishlatilgan (bir martalik kod)!'
+        );
         return;
       }
 
@@ -372,7 +414,8 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
         /^QONUN-\d{4}$/.test(normalized)
       ) {
         const days = normalized === 'ASLIDDIN-VIP-2026' ? 3650 : 30;
-        const label = normalized === 'ASLIDDIN-VIP-2026' ? 'Loyiha egasi VIP (Bepul)' : 'Vexora PRO kodi';
+        const label =
+          normalized === 'ASLIDDIN-VIP-2026' ? 'Loyiha egasi VIP (Bepul)' : 'Vexora PRO kodi';
         if (normalized !== 'ASLIDDIN-VIP-2026') {
           markCodeUsedLocally(normalized);
         }
@@ -388,8 +431,12 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
     }
   };
 
-  // --- Voice Judge Handlers (Strictly Single-Voice 1.0x) ---
-  const sendVoiceTurn = async (payload: { audioBase64?: string; mimeType?: string; transcriptText?: string }) => {
+  // --- 1. Voice Judge Handlers ---
+  const sendVoiceTurn = async (payload: {
+    audioBase64?: string;
+    mimeType?: string;
+    transcriptText?: string;
+  }) => {
     setVoiceProcessing(true);
     setVoiceError('');
     try {
@@ -408,10 +455,10 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
         data.audioBase64 && data.audioMimeType
           ? base64ToBlobUrl(data.audioBase64, data.audioMimeType)
           : undefined;
-      if (audioUrl) {
-        void playExclusiveAudioUrl(audioUrl, `voice-judge-${Date.now()}`);
-      } else if (data.replyText) {
+      if (data.replyText) {
         void speakUzbekText(data.replyText, `voice-judge-${Date.now()}`);
+      } else if (audioUrl) {
+        void playExclusiveAudioUrl(audioUrl, `voice-judge-${Date.now()}`);
       }
 
       setVoiceMessages((prev) => [
@@ -431,7 +478,10 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/ogg';
-      const recorder = new MediaRecorder(stream, MediaRecorder.isTypeSupported(mimeType) ? { mimeType } : undefined);
+      const recorder = new MediaRecorder(
+        stream,
+        MediaRecorder.isTypeSupported(mimeType) ? { mimeType } : undefined
+      );
       voiceChunksRef.current = [];
       recorder.ondataavailable = (ev) => {
         if (ev.data.size > 0) voiceChunksRef.current.push(ev.data);
@@ -443,7 +493,7 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
         reader.onload = () => {
           const dataUrl = String(reader.result || '');
           const base64 = dataUrl.split(',')[1] || '';
-          sendVoiceTurn({ audioBase64: base64, mimeType: blob.type || 'audio/webm' });
+          void sendVoiceTurn({ audioBase64: base64, mimeType: blob.type || 'audio/webm' });
         };
         reader.readAsDataURL(blob);
       };
@@ -462,7 +512,7 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
     setVoiceRecording(false);
   };
 
-  // --- Vault PIN Handlers ---
+  // --- 2. Vault PIN Handlers ---
   const handleCreatePin = async (e: React.FormEvent) => {
     e.preventDefault();
     setPinError('');
@@ -503,7 +553,7 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
     if (!pinHash) return;
     const oldH = await hashPin(oldPinInput);
     if (oldH !== pinHash) {
-      setPinError('Eski maxfiy kod noto‘g‘ri! Kodni almashtirish uchun avval eski kodni to‘g‘ri kiriting.');
+      setPinError('Eski maxfiy kod noto‘g‘ri!');
       return;
     }
     if (newPinInput.length < 4) {
@@ -568,10 +618,10 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
     const updated = vaultItems.filter((v) => v.id !== id);
     setVaultItems(updated);
     saveVaultMeta(updated);
-    reportAction('Hujjat seyfden o‘chirildi', { spokenText: 'Hujjat seyfdan o‘chirildi' });
+    reportAction('Hujjat seyfdan o‘chirildi', { type: 'info' });
   };
 
-  // --- PRO 15 Docs Constructor ---
+  // --- 4. PRO 15 Docs Constructor ---
   const handleGenerateProDoc = async (e: React.FormEvent) => {
     e.preventDefault();
     setDocLoading(true);
@@ -600,7 +650,7 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
     }
   };
 
-  // --- PRO Pretenziya Generator ---
+  // --- 5. PRO Pretenziya Generator ---
   const handleGeneratePretenziya = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pretDetails.trim()) return;
@@ -627,13 +677,13 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
     }
   };
 
-  // --- PRO Family Protection (Owner + 2 Family Members = 3 People) ---
+  // --- 6. Oilaviy PRO Himoya (1 ta Kod — 3 ta Qurilma) ---
   const handleAddFamilyMember = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanEmail = famEmail.trim().toLowerCase();
     if (!famName.trim() || !cleanEmail || familyMembers.length >= 2) return;
     if (familyMembers.some((m) => m.email.toLowerCase() === cleanEmail)) {
-      setFamMsg('Bu email allaqachon oilaviy himoyaga qo‘shilgan.');
+      setFamMsg('Bu qurilma / email allaqachon oilaviy himoyaga ulangan.');
       return;
     }
 
@@ -647,8 +697,8 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
     onFamilyChange?.(allEmails);
     setFamName('');
     setFamEmail('');
-    setFamMsg(`${cleanEmail} VIP himoya va 24/7 SOS GPS tizimiga bepul ulandi!`);
-    reportAction('Oila a’zosi himoyaga ulandi');
+    setFamMsg(`${cleanEmail} oilaviy VIP himoya va 3 ta qurilma rejimiga ulandi!`);
+    reportAction('Oilaviy qurilma himoyaga ulandi');
 
     try {
       await postApiJson('/api/users-log', {
@@ -676,9 +726,11 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
       <div className="w-12 h-12 rounded-2xl shadow-md bg-amber-100 dark:bg-[#D97706]/20 text-[#D97706] dark:text-amber-400 flex items-center justify-center mx-auto">
         <Crown className="w-6 h-6" />
       </div>
-      <h4 className="mt-4 text-xl font-bold text-slate-900 dark:text-white">{featureTitle} — Vexora PRO funksiyasi</h4>
+      <h4 className="mt-4 text-xl font-bold text-slate-900 dark:text-white">
+        {featureTitle} — Vexora PRO funksiyasi
+      </h4>
       <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-        Ushbu eksklyuziv huquqiy va kiber-himoya vositasi Vexora PRO obunachilar uchun ochiq. To‘lov chekini yuklab 1–5 soniya ichida 1 oylik PRO kod oling yoki maxsus VEXORA-XXXX / VIP kodni kiriting.
+        Ushbu eksklyuziv huquqiy va kiber-himoya vositasi Vexora PRO obunachilar uchun ochiq. To‘lov chekini yuklab 1–5 soniya ichida PRO kod oling yoki maxsus VEXORA / VIP kodingizni kiriting.
       </p>
       <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
         <button
@@ -702,12 +754,18 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
   );
 
   return (
-    <section id="pro" className="pt-24 pb-12 scroll-mt-24 border-t border-slate-200 dark:border-slate-800 bg-white/40 dark:bg-[#0B1120]/45 text-slate-900 dark:text-slate-100">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section
+      id="pro"
+      className="pt-24 pb-16 scroll-mt-24 border-t border-slate-200 dark:border-slate-800 bg-white/40 dark:bg-[#0B1120]/45 text-slate-900 dark:text-slate-100"
+    >
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+        {/* Hero + 3D VIP Card */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-7">
             <div className="flex flex-wrap items-center gap-2.5">
-              <p className="text-xs font-semibold tracking-wider text-[#D97706] dark:text-amber-400 uppercase">04. Vexora PRO · VIP Paket</p>
+              <p className="text-xs font-semibold tracking-wider text-[#D97706] dark:text-amber-400 uppercase">
+                04. Vexora PRO · VIP Paket
+              </p>
               {proStatus.active && (
                 <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-950 bg-amber-300 dark:bg-amber-400 px-2.5 py-0.5 rounded-md">
                   <Crown className="w-3.5 h-3.5" />
@@ -719,7 +777,7 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
               Shaxsiy Himoya, Kiber-Forensika va Yuridik Ekotizim
             </h2>
             <p className="mt-2 text-slate-600 dark:text-slate-300 text-base">
-              Ovozli Sudya, PIN-kodli Yuridik Seyf, Kiber-Detektiv, Soxta Chek &amp; Deepfake Fosh Qiluvchi, Do‘kon Reytingi, Parol Xavfsizlik Radari, 24/7 SOS hamda Rasmiy QR Himoya Yorlig‘i.
+              Ovozli Sudya, PIN-kodli Yuridik Seyf, 15 Hujjat &amp; Sud Rejasi, Pretenziya, Oila Himoyasi (3 qurilma), Sud Simulyatori, Kiber-Detektiv, Soxta Chek &amp; Deepfake Fosh Qiluvchi, Parol Radari, QR Yorliq hamda AI Yurist Xotirasi.
             </p>
             <div className="mt-5">
               <button
@@ -728,7 +786,9 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#D97706] hover:bg-amber-500 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
               >
                 <Crown className="w-4 h-4" />
-                {proStatus.active ? 'VIP Obuna Holati' : `PRO Faollashtirish (${proPrice.toLocaleString('uz-UZ')} so‘m)`}
+                {proStatus.active
+                  ? 'VIP Obuna Holati'
+                  : `PRO Faollashtirish (${proPrice.toLocaleString('uz-UZ')} so‘m)`}
               </button>
             </div>
           </div>
@@ -744,39 +804,19 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
           </div>
         </div>
 
-        {/* Vexora Shaxsiy Kiber-Monitor (VIP Profil uchun yo'nalish bo'yicha himoya) */}
+        {/* Vexora Shaxsiy Kiber-Monitor */}
         <VexoraPersonalCyberMonitor compact />
 
-        {/* Tool selector bar */}
-        <div className="mt-8 flex flex-wrap gap-2 p-1.5 bg-slate-100 dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-md">
-          {[
-            { id: 'voice', label: '1. Ovozli Sudya', icon: PhoneCall },
-            { id: 'vault', label: '2. Yuridik Seyf (PIN)', icon: Lock },
-            { id: 'sos', label: '3. 24/7 SOS & Skript', icon: Siren },
-            { id: 'docs', label: '4. 15 Hujjat & Sud Rejasi', icon: FileText },
-            { id: 'pretenziya', label: '5. Pretenziya Xati', icon: AlertOctagon },
-            { id: 'family', label: '6. Oila Himoyasi (3 kishi)', icon: Users },
-            { id: 'map', label: '7. Xarita & GPS Navigator', icon: Compass },
-            { id: 'court-sim', label: '8. Sud Simulyatori', icon: Gavel },
-            { id: 'scam-check', label: '9. Firibgarni Fosh Qilish', icon: ShieldAlert },
-            { id: 'annulment', label: '10. Jarima / Qarzni Bekor Qilish', icon: FileX2 },
-            { id: 'migration', label: '11. Mehnat Migratsiyasi', icon: Globe2 },
-            { id: 'utility', label: '12. Kommunal Qarz Himoyasi', icon: Zap },
-            { id: 'cyber-detective', label: '13. Kiber-Detektiv', icon: SearchCheck },
-            { id: 'fake-receipt', label: '14. Soxta Chek Fosh Qiluvchi', icon: Receipt },
-            { id: 'deepfake', label: '15. Deepfake Radari', icon: Eye },
-            { id: 'shop-trust', label: '16. Do‘kon / Kanal Reytingi', icon: ShoppingBag },
-            { id: 'password-radar', label: '17. Email & Parol Radari', icon: ShieldCheck },
-            { id: 'qr-badge', label: '18. QR Himoya Yorlig‘i', icon: QrCode },
-            { id: 'activate', label: '19. Tezkor Faollashtirish', icon: Crown },
-          ].map((tab) => {
+        {/* Restored PRO Tool Selector Bar (WITHOUT 3. 24/7 SOS & Skript and 7. Xarita & GPS Navigator) */}
+        <div className="flex flex-wrap gap-2 p-1.5 bg-slate-100 dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-md">
+          {PRO_TOOL_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeTool === tab.id;
             return (
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTool(tab.id as typeof activeTool)}
+                onClick={() => setActiveTool(tab.id)}
                 className={`inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? 'bg-[#0F172A] dark:bg-[#D97706] text-white'
@@ -790,10 +830,11 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
           })}
         </div>
 
-        <div className="mt-8">
+        {/* Active PRO Tool Panel */}
+        <div>
           {/* 1. OVOZLI SUDYA */}
-          {activeTool === 'voice' && (
-            proStatus.active ? (
+          {activeTool === 'voice' &&
+            (proStatus.active ? (
               <div className="bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-md p-6 space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
                   <div className="flex items-center gap-3">
@@ -801,62 +842,88 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
                       <PhoneCall className="w-5 h-5" />
                     </div>
                     <div>
-                      <h3 className="text-lg font-bold text-slate-900 dark:text-white">Ovozli Sudya — Jonli Huquqiy Suhbat</h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">Mikrofon tugmasini bosib o‘zbek tilida gapiring — Sudya ovoz chiqarib javob beradi</p>
+                      <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+                        Ovozli Sudya — Jonli Huquqiy Suhbat
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Mikrofon tugmasini bosib o‘zbek tilida gapiring — Sudya tiniq ovozda javob beradi
+                      </p>
                     </div>
                   </div>
                 </div>
 
                 <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-                  {voiceMessages.map((msg, i) => (
+                  {voiceMessages.map((m, idx) => (
                     <div
-                      key={i}
-                      className={`p-4 rounded-2xl shadow-md max-w-2xl ${
-                        msg.role === 'user'
-                          ? 'ml-auto bg-[#0F172A] text-white border border-blue-900'
-                          : 'bg-white dark:bg-amber-950/30 text-slate-900 dark:text-amber-50 border border-slate-200 dark:border-amber-500/30'
+                      key={idx}
+                      className={`p-4 rounded-2xl text-sm leading-relaxed ${
+                        m.role === 'judge'
+                          ? 'bg-white dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 mr-6'
+                          : 'bg-[#0F172A] dark:bg-[#D97706] text-white ml-10'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <p className={`text-xs font-semibold ${msg.role === 'user' ? 'text-amber-300' : 'text-[#D97706] dark:text-amber-400'}`}>
-                          {msg.role === 'user' ? 'Siz' : 'Ovozli Sudya (Vexora)'}
-                        </p>
-                        {msg.role === 'judge' && (
-                          <SpeakButton compact text={msg.text} />
+                        <span className="text-xs font-bold uppercase tracking-wider opacity-75">
+                          {m.role === 'judge' ? 'Vexora Ovozli Sudya' : 'Siz'}
+                        </span>
+                        {m.role === 'judge' && (
+                          <div className="flex items-center gap-2">
+                            {m.audioUrl && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void playExclusiveAudioUrl(m.audioUrl!, `voice-replay-${idx}`)
+                                }
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#D97706] dark:text-amber-400 hover:underline cursor-pointer"
+                              >
+                                <Volume2 className="w-3.5 h-3.5" />
+                                Audio
+                              </button>
+                            )}
+                            <SpeakButton compact text={m.text} speechId={`judge-msg-${idx}`} />
+                          </div>
                         )}
                       </div>
-                      <p className="text-sm leading-relaxed">{msg.text}</p>
-                      {msg.audioUrl && (
-                        <div className="mt-3 flex items-center gap-2">
-                          <Volume2 className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                          <audio controls src={msg.audioUrl} className="h-8 w-full max-w-xs" />
-                        </div>
-                      )}
+                      <p>{m.text}</p>
                     </div>
                   ))}
+                  {voiceProcessing && (
+                    <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-700/40 text-xs font-semibold text-[#D97706] dark:text-amber-300">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Sudya javob tayyorlamoqda...
+                    </div>
+                  )}
                 </div>
 
-                <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                  {!voiceRecording ? (
-                    <button
-                      type="button"
-                      disabled={voiceProcessing}
-                      onClick={startVoiceCallRecording}
-                      className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#D97706] hover:bg-amber-500 text-white text-sm font-semibold disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      {voiceProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mic className="w-4 h-4" />}
-                      {voiceProcessing ? 'Sudya javob tayyorlamoqda...' : 'Ovozli savol berish'}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={stopVoiceCallRecording}
-                      className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <Square className="w-4 h-4" />
-                      Gapni tugatish va yuborish
-                    </button>
-                  )}
+                <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={voiceRecording ? stopVoiceCallRecording : startVoiceCallRecording}
+                    disabled={voiceProcessing}
+                    className={`inline-flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
+                      voiceRecording
+                        ? 'bg-red-600 hover:bg-red-700 text-white animate-pulse'
+                        : 'bg-[#D97706] hover:bg-amber-600 text-white'
+                    }`}
+                  >
+                    {voiceRecording ? (
+                      <>
+                        <Square className="w-4 h-4" />
+                        To‘xtatish va yuborish
+                      </>
+                    ) : (
+                      <>
+                        <Mic className="w-4 h-4" />
+                        Mikrofon orqali gapirish
+                      </>
+                    )}
+                  </button>
+
+                  <VoiceDictationButton
+                    onTranscript={(spoken) =>
+                      setVoiceInputText((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken))
+                    }
+                  />
 
                   <form
                     onSubmit={(e) => {
@@ -864,287 +931,285 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
                       if (!voiceInputText.trim() || voiceProcessing) return;
                       const txt = voiceInputText.trim();
                       setVoiceInputText('');
-                      sendVoiceTurn({ transcriptText: txt });
+                      void sendVoiceTurn({ transcriptText: txt });
                     }}
-                    className="flex-1 flex gap-2"
+                    className="flex-1 min-w-[220px] flex items-center gap-2"
                   >
                     <input
                       type="text"
                       value={voiceInputText}
                       onChange={(e) => setVoiceInputText(e.target.value)}
-                      placeholder="Yoki savolni yozib yuboring (ovozda javob olasiz)..."
-                      className="flex-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#1E3A8A] dark:focus:border-amber-500 focus:outline-none"
+                      placeholder="Yoki savolingizni shu yerga yozing..."
+                      className="flex-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:border-[#D97706] focus:outline-none"
                     />
                     <button
                       type="submit"
                       disabled={voiceProcessing || !voiceInputText.trim()}
-                      className="px-4 py-2.5 rounded-xl bg-[#0F172A] dark:bg-slate-800 hover:bg-blue-900 dark:hover:bg-slate-700 text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
+                      className="inline-flex items-center justify-center p-2.5 rounded-xl bg-[#0F172A] dark:bg-[#D97706] text-white disabled:opacity-50 cursor-pointer"
+                      aria-label="Yuborish"
                     >
                       <Send className="w-4 h-4" />
                     </button>
                   </form>
                 </div>
 
-                {voiceError && <p className="text-xs text-red-600 dark:text-red-400">{voiceError}</p>}
+                {voiceError && (
+                  <p className="text-xs text-red-700 dark:text-red-400">{voiceError}</p>
+                )}
               </div>
             ) : (
-              renderLockedGate('Ovozli Sudya / Jonli Huquqiy Suhbat')
-            )
-          )}
+              renderLockedGate('1. Ovozli Sudya')
+            ))}
 
           {/* 2. YURIDIK SEYF (PIN) */}
-          {activeTool === 'vault' && (
-            proStatus.active ? (
-              <div className="bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-md p-6">
-                {!vaultUnlocked ? (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
-                    <div className="overflow-hidden rounded-2xl shadow-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] aspect-square max-w-sm mx-auto w-full">
-                      <img
-                        src="/src/assets/images/vault_security_seal_1797141139949.jpg"
-                        alt="Vexora Yuridik Seyf himoya muhri"
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
-                      />
+          {activeTool === 'vault' &&
+            (proStatus.active ? (
+              <div className="bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-md p-6 space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+                  <div className="flex items-center gap-3">
+                    <div className="w-11 h-11 rounded-2xl bg-[#0F172A] dark:bg-[#D97706] text-white flex items-center justify-center">
+                      {vaultUnlocked ? <Unlock className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
                     </div>
-
                     <div>
-                      <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#D97706] dark:text-amber-400">
-                        <Lock className="w-4 h-4" />
-                        Shaxsiy Yuridik Hujjatlar Seyfi
-                      </div>
-                      <h3 className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
-                        {pinHash ? 'Seyf qulflangan — maxfiy kodni kiriting' : 'Birinchi kirish: maxfiy kod o‘rnating'}
+                      <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+                        PIN-kodli Shaxsiy Yuridik Seyf
                       </h3>
-                      <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-                        Pasport nusxasi, shartnomalar, YPX bayonnomalari, diktofon yozuvlari va arizalaringiz faqat sizning kodingiz bilan ochiladi.
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Pasport, shartnoma va dalil yozuvlaringiz SHA-256 PIN bilan himoyalanib faqat qurilmangizda saqlanadi
                       </p>
-
-                      {!pinHash ? (
-                        <form onSubmit={handleCreatePin} className="mt-5 space-y-3">
-                          <input
-                            type="password"
-                            inputMode="numeric"
-                            maxLength={8}
-                            value={pinInput}
-                            onChange={(e) => setPinInput(e.target.value)}
-                            placeholder="Yangi maxfiy kod (kamida 4 belgi)"
-                            className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-4 py-3 text-slate-900 dark:text-white font-mono tracking-widest focus:border-[#1E3A8A] dark:focus:border-amber-500 focus:outline-none"
-                          />
-                          <input
-                            type="password"
-                            inputMode="numeric"
-                            maxLength={8}
-                            value={pinConfirm}
-                            onChange={(e) => setPinConfirm(e.target.value)}
-                            placeholder="Maxfiy kodni tasdiqlang"
-                            className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-4 py-3 text-slate-900 dark:text-white font-mono tracking-widest focus:border-[#1E3A8A] dark:focus:border-amber-500 focus:outline-none"
-                          />
-                          {pinError && <p className="text-xs text-red-600 dark:text-red-400">{pinError}</p>}
-                          <button
-                            type="submit"
-                            className="w-full py-3 rounded-xl bg-[#D97706] hover:bg-amber-500 text-white font-semibold text-sm cursor-pointer"
-                          >
-                            Maxfiy kodni o‘rnatish va seyfni ochish
-                          </button>
-                        </form>
-                      ) : (
-                        <form onSubmit={handleUnlockVault} className="mt-5 space-y-3">
-                          <input
-                            type="password"
-                            inputMode="numeric"
-                            maxLength={8}
-                            value={pinInput}
-                            onChange={(e) => setPinInput(e.target.value)}
-                            placeholder="Maxfiy kodni kiriting"
-                            className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-4 py-3 text-slate-900 dark:text-white font-mono tracking-widest focus:border-[#1E3A8A] dark:focus:border-amber-500 focus:outline-none"
-                          />
-                          {pinError && <p className="text-xs text-red-600 dark:text-red-400">{pinError}</p>}
-                          <button
-                            type="submit"
-                            className="w-full py-3 rounded-xl bg-[#D97706] hover:bg-amber-500 text-white font-semibold text-sm cursor-pointer"
-                          >
-                            Seyfni ochish
-                          </button>
-                        </form>
-                      )}
                     </div>
                   </div>
-                ) : (
-                  <div className="space-y-6">
-                    <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
-                      <div className="flex items-center gap-2.5">
-                        <Unlock className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-                        <h3 className="text-lg font-bold text-slate-900 dark:text-white">Yuridik Seyf ochiq ({vaultItems.length} ta hujjat)</h3>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setChangingPin((v) => !v);
-                            setPinError('');
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-                        >
-                          <KeyRound className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                          Kodni almashtirish
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setVaultUnlocked(false)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-                        >
-                          <Lock className="w-3.5 h-3.5" />
-                          Qulflash
-                        </button>
-                      </div>
+                  {vaultUnlocked && (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setChangingPin((v) => !v)}
+                        className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold cursor-pointer"
+                      >
+                        PIN o‘zgartirish
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setVaultUnlocked(false)}
+                        className="px-3 py-1.5 rounded-xl bg-[#0F172A] dark:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        Qulflash
+                      </button>
                     </div>
+                  )}
+                </div>
 
+                {!pinHash ? (
+                  <form onSubmit={handleCreatePin} className="max-w-sm space-y-3">
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                      Seyf uchun yangi PIN kod yarating (kamida 4 raqam)
+                    </p>
+                    <input
+                      type="password"
+                      value={pinInput}
+                      onChange={(e) => setPinInput(e.target.value)}
+                      placeholder="Yangi PIN kod"
+                      className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm font-mono"
+                    />
+                    <input
+                      type="password"
+                      value={pinConfirm}
+                      onChange={(e) => setPinConfirm(e.target.value)}
+                      placeholder="PIN kodni tasdiqlang"
+                      className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm font-mono"
+                    />
+                    {pinError && <p className="text-xs text-red-600 dark:text-red-400">{pinError}</p>}
+                    <button
+                      type="submit"
+                      className="px-5 py-2.5 rounded-xl bg-[#D97706] hover:bg-amber-600 text-white text-sm font-semibold cursor-pointer"
+                    >
+                      Seyfni yaratish va ochish
+                    </button>
+                  </form>
+                ) : !vaultUnlocked ? (
+                  <form onSubmit={handleUnlockVault} className="max-w-sm space-y-3">
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                      Seyfni ochish uchun PIN kodni kiriting
+                    </p>
+                    <input
+                      type="password"
+                      value={pinInput}
+                      onChange={(e) => setPinInput(e.target.value)}
+                      placeholder="PIN kod"
+                      className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm font-mono"
+                    />
+                    {pinError && <p className="text-xs text-red-600 dark:text-red-400">{pinError}</p>}
+                    <button
+                      type="submit"
+                      className="px-5 py-2.5 rounded-xl bg-[#D97706] hover:bg-amber-600 text-white text-sm font-semibold cursor-pointer"
+                    >
+                      Seyfni ochish
+                    </button>
+                  </form>
+                ) : (
+                  <div className="space-y-5">
                     {changingPin && (
-                      <form onSubmit={handleChangePin} className="bg-white dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-4 gap-3">
+                      <form
+                        onSubmit={handleChangePin}
+                        className="p-4 rounded-xl bg-white dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-4 gap-3"
+                      >
                         <input
                           type="password"
-                          inputMode="numeric"
+                          required
                           value={oldPinInput}
                           onChange={(e) => setOldPinInput(e.target.value)}
-                          placeholder="Avval eski kodni kiriting"
-                          className="rounded-lg border border-slate-300 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0F172A] px-3 py-2 text-sm text-slate-900 dark:text-white font-mono"
+                          placeholder="Eski PIN"
+                          className="rounded-xl border border-slate-300 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0F172A] px-3 py-2 text-sm font-mono"
                         />
                         <input
                           type="password"
-                          inputMode="numeric"
+                          required
                           value={newPinInput}
                           onChange={(e) => setNewPinInput(e.target.value)}
-                          placeholder="Yangi kod"
-                          className="rounded-lg border border-slate-300 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0F172A] px-3 py-2 text-sm text-slate-900 dark:text-white font-mono"
+                          placeholder="Yangi PIN"
+                          className="rounded-xl border border-slate-300 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0F172A] px-3 py-2 text-sm font-mono"
                         />
                         <input
                           type="password"
-                          inputMode="numeric"
+                          required
                           value={newPinConfirm}
                           onChange={(e) => setNewPinConfirm(e.target.value)}
-                          placeholder="Yangi kodni tasdiqlang"
-                          className="rounded-lg border border-slate-300 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0F172A] px-3 py-2 text-sm text-slate-900 dark:text-white font-mono"
+                          placeholder="Tasdiqlang"
+                          className="rounded-xl border border-slate-300 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0F172A] px-3 py-2 text-sm font-mono"
                         />
                         <button
                           type="submit"
-                          className="rounded-lg bg-[#D97706] hover:bg-amber-500 text-white text-sm font-semibold px-4 py-2 cursor-pointer"
+                          className="rounded-xl bg-[#D97706] text-white text-xs font-semibold px-4 py-2 cursor-pointer"
                         >
-                          Saqlash
+                          Yangilash
                         </button>
-                        {pinError && <p className="sm:col-span-4 text-xs text-red-600 dark:text-red-400">{pinError}</p>}
+                        {pinError && (
+                          <p className="sm:col-span-4 text-xs text-red-600 dark:text-red-400">
+                            {pinError}
+                          </p>
+                        )}
                       </form>
                     )}
 
-                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-white dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+                    <div className="p-4 rounded-xl bg-white dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
                       <input
                         type="text"
                         value={vaultTitle}
                         onChange={(e) => setVaultTitle(e.target.value)}
-                        placeholder="Hujjat nomi (masalan: Pasport nusxasi)"
-                        className="sm:col-span-5 rounded-xl border border-slate-300 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0F172A] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:border-[#1E3A8A] dark:focus:border-amber-500 focus:outline-none"
+                        placeholder="Hujjat nomi"
+                        className="sm:col-span-5 rounded-xl border border-slate-300 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0F172A] px-3 py-2 text-sm"
                       />
                       <select
                         value={vaultCat}
                         onChange={(e) => setVaultCat(e.target.value as VaultItemMeta['category'])}
-                        className="sm:col-span-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0F172A] px-3 py-2.5 text-sm text-slate-900 dark:text-white focus:border-[#1E3A8A] dark:focus:border-amber-500 focus:outline-none"
+                        className="sm:col-span-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0F172A] px-3 py-2 text-sm"
                       >
-                        <option value="pasport">Pasport nusxasi</option>
+                        <option value="pasport">Pasport / ID</option>
                         <option value="shartnoma">Shartnoma</option>
-                        <option value="ypx">YPX bayonnomasi</option>
+                        <option value="ypx">YPX / Dalil</option>
                         <option value="diktofon">Diktofon yozuvi</option>
                         <option value="ariza">Ariza</option>
                       </select>
-                      <label className="sm:col-span-4 inline-flex items-center justify-center gap-2 rounded-xl bg-[#D97706] hover:bg-amber-500 text-white text-sm font-semibold px-4 py-2.5 cursor-pointer">
-                        {vaultUploadBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                      <label className="sm:col-span-4 inline-flex items-center justify-center gap-2 rounded-xl bg-[#D97706] hover:bg-amber-600 text-white text-xs font-semibold px-4 py-2.5 cursor-pointer">
+                        {vaultUploadBusy ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Upload className="w-4 h-4" />
+                        )}
                         Fayl yuklash
-                        <input type="file" onChange={handleVaultFileUpload} className="hidden" />
+                        <input
+                          type="file"
+                          onChange={handleVaultFileUpload}
+                          disabled={vaultUploadBusy}
+                          className="hidden"
+                        />
                       </label>
                     </div>
 
-                    <div className="space-y-2.5">
-                      {vaultItems.length === 0 ? (
-                        <p className="text-sm text-slate-500 dark:text-slate-400 text-center py-8 border border-dashed border-slate-300 dark:border-slate-800 rounded-xl">
-                          Seyf bo‘sh. Pasport, shartnoma, YPX bayonnomasi yoki audio dalillarni yuklang.
-                        </p>
-                      ) : (
-                        vaultItems.map((item) => (
+                    {vaultItems.length === 0 ? (
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Hozircha seyfda saqlangan fayllar yo‘q.
+                      </p>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {vaultItems.map((item) => (
                           <div
                             key={item.id}
-                            className="flex items-center justify-between gap-4 p-4 rounded-xl bg-white dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800"
+                            className="p-4 rounded-xl bg-white dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3"
                           >
                             <div className="min-w-0">
-                              <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">{item.title}</p>
-                              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-mono">
-                                {item.category} · {(item.sizeBytes / 1024).toFixed(1)} KB · {new Date(item.createdAt).toLocaleDateString('uz-UZ')}
+                              <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                                {item.title}
+                              </p>
+                              <p className="text-xs text-slate-500 dark:text-slate-400 font-mono truncate">
+                                {item.category} · {(item.sizeBytes / 1024).toFixed(1)} KB ·{' '}
+                                {new Date(item.createdAt).toLocaleDateString('uz-UZ')}
                               </p>
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
                               <button
                                 type="button"
-                                onClick={() => handleVaultDownload(item)}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#0F172A] dark:bg-slate-800 hover:bg-blue-900 dark:hover:bg-slate-700 text-xs font-medium text-white cursor-pointer"
+                                onClick={() => void handleVaultDownload(item)}
+                                className="p-2 rounded-lg bg-[#F8FAFC] dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+                                aria-label="Yuklab olish"
                               >
-                                <Download className="w-3.5 h-3.5" />
-                                Yuklab olish
+                                <Download className="w-4 h-4 text-[#D97706]" />
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleVaultDelete(item.id)}
-                                className="p-2 rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                onClick={() => void handleVaultDelete(item.id)}
+                                className="p-2 rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
                                 aria-label="O‘chirish"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
                             </div>
                           </div>
-                        ))
-                      )}
-                    </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
             ) : (
-              renderLockedGate('Shaxsiy Yuridik Hujjatlar Seyfi')
-            )
-          )}
+              renderLockedGate('2. Yuridik Seyf (PIN)')
+            ))}
 
-          {/* 3. 24/7 SOS + 1-KLIK QO'NG'IROQ + GPS (Oddiy va PRO barcha foydalanuvchilar uchun ochiq) */}
-          {activeTool === 'sos' && <SosEmergencyPanel embedded />}
-
-          {/* 4. 15 XIL RASMIY HUJJATLAR KONSTRUKTORI + SUDGA TAYYORGARLIK REJASI */}
-          {activeTool === 'docs' && (
-            proStatus.active ? (
-              <div className="space-y-8">
-                <div className="bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-md p-6">
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-200 dark:border-slate-800">
-                    <div>
-                      <h3 className="text-lg font-bold text-slate-900 dark:text-white">Cheksiz Rasmiy Hujjatlar Konstruktori (15 xil shablon)</h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">Word (.doc) va PDF formatda cheksiz yuklab oling</p>
-                    </div>
+          {/* 4. 15 HUJJAT & SUD REJASI */}
+          {activeTool === 'docs' &&
+            (proStatus.active ? (
+              <div className="space-y-6">
+                <div className="bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-md p-6 space-y-5">
+                  <div>
+                    <h3 className="text-xl font-bold text-slate-900 dark:text-white">
+                      15 ta Rasmiy Hujjat Konstruktori
+                    </h3>
+                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                      Shablonni tanlab ma’lumotlarni kiriting — Word (.doc) va PDF formatida yuklab oling.
+                    </p>
                   </div>
 
-                  <form onSubmit={handleGenerateProDoc} className="mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    <div className="sm:col-span-2">
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">Hujjat shablonini tanlang (15 tur)</label>
+                  <form onSubmit={handleGenerateProDoc} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <div className="sm:col-span-2 lg:col-span-2">
+                      <label className="block text-xs font-semibold mb-1">Hujjat shabloni</label>
                       <select
                         value={docTemplate}
                         onChange={(e) => setDocTemplate(e.target.value)}
-                        className="mt-1.5 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:border-[#1E3A8A] dark:focus:border-amber-500 focus:outline-none"
+                        className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm"
                       >
-                        {PRO_DOC_TEMPLATES.map((t, idx) => (
+                        {PRO_DOC_TEMPLATES.map((t) => (
                           <option key={t} value={t}>
-                            {idx + 1}. {t}
+                            {t}
                           </option>
                         ))}
                       </select>
                     </div>
-
                     <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">Hududiy sud / Idora</label>
+                      <label className="block text-xs font-semibold mb-1">Hududiy sud</label>
                       <select
                         value={docCourtId}
                         onChange={(e) => setDocCourtId(e.target.value)}
-                        className="mt-1.5 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:border-[#1E3A8A] dark:focus:border-amber-500 focus:outline-none"
+                        className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm"
                       >
                         {regionalCourts.map((c) => (
                           <option key={c.id} value={c.id}>
@@ -1153,259 +1218,205 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
                         ))}
                       </select>
                     </div>
-
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">F.I.Sh.</label>
-                      <input
-                        type="text"
-                        value={docFullName}
-                        onChange={(e) => setDocFullName(e.target.value)}
-                        placeholder="Karimov Jasur Alisherovich"
-                        className="mt-1.5 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">Pasport / JSHSHIR (ixtiyoriy)</label>
-                      <input
-                        type="text"
-                        value={docPassport}
-                        onChange={(e) => setDocPassport(e.target.value)}
-                        placeholder="AD 1234567"
-                        className="mt-1.5 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white font-mono"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">Telefon</label>
-                      <input
-                        type="tel"
-                        value={docPhone}
-                        onChange={(e) => setDocPhone(e.target.value)}
-                        placeholder="+998 90 123 45 67"
-                        className="mt-1.5 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white font-mono"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">Manzil</label>
-                      <input
-                        type="text"
-                        value={docAddress}
-                        onChange={(e) => setDocAddress(e.target.value)}
-                        placeholder="Toshkent sh., Yunusobod tumani"
-                        className="mt-1.5 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">Ikkinchi tomon / Javobgar</label>
-                      <input
-                        type="text"
-                        value={docOpponent}
-                        onChange={(e) => setDocOpponent(e.target.value)}
-                        placeholder="MChJ / Fuqaro F.I.Sh."
-                        className="mt-1.5 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">Summa (so‘m)</label>
-                      <input
-                        type="text"
-                        value={docAmount}
-                        onChange={(e) => setDocAmount(e.target.value)}
-                        placeholder="15 000 000 so‘m"
-                        className="mt-1.5 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white font-mono"
-                      />
-                    </div>
-
-                    <div className="sm:col-span-2 lg:col-span-3">
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">Asosiy tafsilotlar va talablar</label>
-                      <textarea
-                        rows={3}
-                        value={docDetails}
-                        onChange={(e) => setDocDetails(e.target.value)}
-                        placeholder="Sana, vaziyat va aniq talabingizni yozing..."
-                        className="mt-1.5 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
-                      />
-                    </div>
-
+                    <input
+                      type="text"
+                      value={docFullName}
+                      onChange={(e) => setDocFullName(e.target.value)}
+                      placeholder="F.I.Sh."
+                      className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={docPassport}
+                      onChange={(e) => setDocPassport(e.target.value)}
+                      placeholder="Pasport seriyasi / JShShIR"
+                      className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={docPhone}
+                      onChange={(e) => setDocPhone(e.target.value)}
+                      placeholder="Telefon (+998...)"
+                      className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={docAddress}
+                      onChange={(e) => setDocAddress(e.target.value)}
+                      placeholder="Yashash manzili"
+                      className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={docOpponent}
+                      onChange={(e) => setDocOpponent(e.target.value)}
+                      placeholder="Javobgar / Ikkinchi tomon"
+                      className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={docAmount}
+                      onChange={(e) => setDocAmount(e.target.value)}
+                      placeholder="Summa (so‘mda)"
+                      className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm"
+                    />
+                    <textarea
+                      rows={3}
+                      value={docDetails}
+                      onChange={(e) => setDocDetails(e.target.value)}
+                      placeholder="Vaziyat tafsilotlarini qisqacha yozing..."
+                      className="sm:col-span-2 lg:col-span-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm"
+                    />
                     <div className="sm:col-span-2 lg:col-span-3 flex justify-end">
                       <button
                         type="submit"
                         disabled={docLoading}
-                        className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#0F172A] dark:bg-[#D97706] hover:bg-blue-900 dark:hover:bg-amber-500 text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
+                        className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#D97706] hover:bg-amber-600 text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
                       >
-                        {docLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
+                        {docLoading ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <FileText className="w-4 h-4" />
+                        )}
                         {docLoading ? 'Hujjat tuzilmoqda...' : 'Hujjatni yaratish'}
                       </button>
                     </div>
                   </form>
 
-                  {docError && <p className="mt-3 text-xs text-red-600 dark:text-red-400">{docError}</p>}
+                  {docError && <p className="text-xs text-red-600 dark:text-red-400">{docError}</p>}
 
                   {generatedDoc && (
-                    <div className="mt-6 bg-white dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 rounded-2xl shadow-md p-6">
-                      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
+                    <div className="bg-white dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
                         <span className="font-bold text-sm">{docTemplate}</span>
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap gap-2">
                           <SpeakButton compact text={generatedDoc} />
                           <button
                             type="button"
-                            onClick={() => {
-                              downloadAsWordDoc(docTemplate, generatedDoc);
-                              reportAction('Hujjat yuklab olindi');
-                            }}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white text-xs font-semibold cursor-pointer"
+                            onClick={() => downloadAsWordDoc(docTemplate, generatedDoc)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#D97706] text-white text-xs font-semibold cursor-pointer"
                           >
                             <Download className="w-3.5 h-3.5" />
-                            Word (.doc) yuklab olish
+                            Word (.doc)
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              printAsPdf(docTemplate, generatedDoc);
-                              reportAction('Hujjat chop etishga tayyorlandi');
-                            }}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0F172A] hover:bg-blue-900 text-white text-xs font-semibold cursor-pointer"
+                            onClick={() => printAsPdf(docTemplate, generatedDoc)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0F172A] text-white text-xs font-semibold cursor-pointer"
                           >
                             <Printer className="w-3.5 h-3.5" />
-                            PDF yuklab olish
+                            PDF
                           </button>
                         </div>
                       </div>
-                      <pre className="mt-4 whitespace-pre-wrap font-serif text-sm leading-relaxed text-slate-800 dark:text-slate-200">
+                      <pre className="whitespace-pre-wrap font-serif text-sm leading-relaxed">
                         {generatedDoc}
                       </pre>
                     </div>
                   )}
                 </div>
 
-                {/* Sudga Tayyorgarlik Rejasi */}
-                <div className="bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-md p-6">
-                  <div className="flex items-center gap-2.5 mb-5">
-                    <ClipboardCheck className="w-5 h-5 text-[#0F172A] dark:text-amber-400" />
-                    <h3 className="text-lg font-bold text-slate-900 dark:text-white">Sudga Tayyorgarlik Rejasi va O‘zini Tutish Qoidalari</h3>
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {COURT_PREP_STEPS.map((item) => (
-                      <div key={item.step} className="p-4 rounded-xl bg-white dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800">
-                        <p className="text-sm font-bold text-[#0F172A] dark:text-amber-400">{item.step}</p>
-                        <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{item.detail}</p>
-                      </div>
-                    ))}
-                  </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {COURT_PREP_STEPS.map((s) => (
+                    <div
+                      key={s.step}
+                      className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 p-4"
+                    >
+                      <p className="text-xs font-mono font-bold text-[#D97706] dark:text-amber-400">
+                        {s.step}
+                      </p>
+                      <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                        {s.detail}
+                      </p>
+                    </div>
+                  ))}
                 </div>
               </div>
             ) : (
-              renderLockedGate('15 xil Hujjat Konstruktori va Sudga Tayyorgarlik Rejasi')
-            )
-          )}
+              renderLockedGate('4. 15 Hujjat & Sud Rejasi')
+            ))}
 
-          {/* 5. RASMIY OGOHLANTIRISH XATI (PRETENZIYA) GENERATORI */}
-          {activeTool === 'pretenziya' && (
-            proStatus.active ? (
-              <div className="bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-md p-6 space-y-6">
-                <div className="pb-4 border-b border-slate-200 dark:border-slate-800">
-                  <div className="flex items-center gap-2 text-[#D97706] dark:text-amber-400 text-xs font-semibold uppercase tracking-wider">
-                    <AlertOctagon className="w-4 h-4" />
-                    Sudgacha hal qilish · 1 klikda Pretenziya
-                  </div>
-                  <h3 className="mt-1.5 text-xl font-bold text-slate-900 dark:text-white">Rasmiy Ogohlantirish Xati (Pretenziya) Generatori</h3>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                    Qarzdor, ish beruvchi yoki sifatsiz tovar sotgan do‘konga suddan oldin yuboriladigan qat’iy yuridik talabnoma tuzing va Word (.doc) formatida yuklab oling.
+          {/* 5. PRETENZIYA XATI */}
+          {activeTool === 'pretenziya' &&
+            (proStatus.active ? (
+              <div className="bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-md p-6 space-y-5">
+                <div>
+                  <h3 className="text-xl font-bold text-slate-900 dark:text-white">
+                    Rasmiy Ogohlantirish Xati (Pretenziya) Generatori
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                    Sudgacha nizoni hal qilish uchun qarshi tomonga qonuniy pretenziya tayyorlang.
                   </p>
                 </div>
 
-                <form onSubmit={handleGeneratePretenziya} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">Kimga yuborilmoqda</label>
-                    <select
-                      value={pretRecipientType}
-                      onChange={(e) => setPretRecipientType(e.target.value)}
-                      className="mt-1.5 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:border-[#1E3A8A] dark:focus:border-amber-500 focus:outline-none"
-                    >
-                      <option value="Qarzdor jismoniy shaxsga">Qarzdor jismoniy shaxsga</option>
-                      <option value="Ish beruvchiga (maosh kechikishi)">Ish beruvchiga (maosh / huquq buzilishi)</option>
-                      <option value="Sifatsiz tovar sotgan do‘kon / MChJga">Sifatsiz tovar sotgan do‘kon / MChJga</option>
-                      <option value="Ijarachi / Pudratchi tashkilotga">Ijarachi / Pudratchi tashkilotga</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">Qabul qiluvchi (F.I.Sh. yoki MChJ nomi)</label>
-                    <input
-                      type="text"
-                      value={pretRecipientName}
-                      onChange={(e) => setPretRecipientName(e.target.value)}
-                      placeholder="Masalan: «Baraka Savdo» MChJ direktoriga"
-                      className="mt-1.5 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">Talab summasi / Nizo predmeti</label>
-                    <input
-                      type="text"
-                      value={pretAmount}
-                      onChange={(e) => setPretAmount(e.target.value)}
-                      placeholder="12 500 000 so‘m"
-                      className="mt-1.5 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white font-mono"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">Sizning F.I.Sh.</label>
-                    <input
-                      type="text"
-                      value={pretSenderName}
-                      onChange={(e) => setPretSenderName(e.target.value)}
-                      placeholder="Azimov Bekzod"
-                      className="mt-1.5 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">Telefon raqamingiz</label>
-                    <input
-                      type="tel"
-                      value={pretSenderPhone}
-                      onChange={(e) => setPretSenderPhone(e.target.value)}
-                      placeholder="+998 90 123 45 67"
-                      className="mt-1.5 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white font-mono"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">Bajarish muddati</label>
-                    <input
-                      type="text"
-                      value={pretDeadlineDays}
-                      onChange={(e) => setPretDeadlineDays(e.target.value)}
-                      placeholder="7 bank kuni"
-                      className="mt-1.5 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2 lg:col-span-3">
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">Vaziyat va qat’iy talab tafsilotlari</label>
-                    <textarea
-                      rows={3}
-                      value={pretDetails}
-                      onChange={(e) => setPretDetails(e.target.value)}
-                      placeholder="Masalan: 2026-yil 10-oktabrda tilxat asosida 12 500 000 so‘m qarz berilgan, muddati o‘tgan bo‘lsa-da qaytarilmayapti..."
-                      className="mt-1.5 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
-                    />
-                  </div>
-
+                <form
+                  onSubmit={handleGeneratePretenziya}
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
+                >
+                  <select
+                    value={pretRecipientType}
+                    onChange={(e) => setPretRecipientType(e.target.value)}
+                    className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm"
+                  >
+                    <option>Qarzdor jismoniy shaxsga</option>
+                    <option>Do‘kon / Tadbirkorga</option>
+                    <option>Ish beruvchi tashkilotga</option>
+                    <option>Bank / Sug‘urta kompaniyasiga</option>
+                  </select>
+                  <input
+                    type="text"
+                    value={pretSenderName}
+                    onChange={(e) => setPretSenderName(e.target.value)}
+                    placeholder="Yuboruvchi (F.I.Sh.)"
+                    className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm"
+                  />
+                  <input
+                    type="text"
+                    value={pretSenderPhone}
+                    onChange={(e) => setPretSenderPhone(e.target.value)}
+                    placeholder="Telefoningiz"
+                    className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm"
+                  />
+                  <input
+                    type="text"
+                    value={pretRecipientName}
+                    onChange={(e) => setPretRecipientName(e.target.value)}
+                    placeholder="Qabul qiluvchi nomi"
+                    className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm"
+                  />
+                  <input
+                    type="text"
+                    value={pretAmount}
+                    onChange={(e) => setPretAmount(e.target.value)}
+                    placeholder="Talab summasi"
+                    className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm"
+                  />
+                  <input
+                    type="text"
+                    value={pretDeadlineDays}
+                    onChange={(e) => setPretDeadlineDays(e.target.value)}
+                    placeholder="Ijro muddati (masalan: 7 bank kuni)"
+                    className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm"
+                  />
+                  <textarea
+                    rows={3}
+                    required
+                    value={pretDetails}
+                    onChange={(e) => setPretDetails(e.target.value)}
+                    placeholder="Nizo va talab tafsilotlari..."
+                    className="sm:col-span-2 lg:col-span-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1120] px-3.5 py-2.5 text-sm"
+                  />
                   <div className="sm:col-span-2 lg:col-span-3 flex justify-end">
                     <button
                       type="submit"
                       disabled={pretLoading || !pretDetails.trim()}
-                      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#0F172A] dark:bg-[#D97706] hover:bg-blue-900 dark:hover:bg-amber-500 text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
+                      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#0F172A] dark:bg-[#D97706] text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
                     >
-                      {pretLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <AlertOctagon className="w-4 h-4" />}
+                      {pretLoading ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <AlertOctagon className="w-4 h-4" />
+                      )}
                       {pretLoading ? 'Pretenziya tuzilmoqda...' : 'Pretenziya xatini tuzish'}
                     </button>
                   </div>
@@ -1414,111 +1425,165 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
                 {pretError && <p className="text-xs text-red-600 dark:text-red-400">{pretError}</p>}
 
                 {pretResult && (
-                  <div className="bg-white dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 rounded-2xl shadow-md p-6">
-                    <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
+                  <div className="bg-white dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
                       <span className="font-bold text-sm">Rasmiy Ogohlantirish Xati (Pretenziya)</span>
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap gap-2">
                         <SpeakButton compact text={pretResult} />
                         <button
                           type="button"
-                          onClick={() => {
-                            downloadAsWordDoc('Rasmiy_ogohlantirish_pretenziya', pretResult);
-                            reportAction('Ogohlantirish xati yuklab olindi');
-                          }}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#D97706] hover:bg-amber-700 text-white text-xs font-semibold cursor-pointer"
+                          onClick={() => downloadAsWordDoc('Rasmiy_pretenziya', pretResult)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#D97706] text-white text-xs font-semibold cursor-pointer"
                         >
                           <Download className="w-3.5 h-3.5" />
-                          Word (.doc) yuklab olish
+                          Word (.doc)
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            printAsPdf('Rasmiy ogohlantirish xati (Pretenziya)', pretResult);
-                            reportAction('Ogohlantirish xati chop etishga tayyorlandi');
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0F172A] hover:bg-blue-900 text-white text-xs font-semibold cursor-pointer"
+                          onClick={() => printAsPdf('Rasmiy pretenziya', pretResult)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0F172A] text-white text-xs font-semibold cursor-pointer"
                         >
                           <Printer className="w-3.5 h-3.5" />
                           PDF
                         </button>
                       </div>
                     </div>
-                    <pre className="mt-4 whitespace-pre-wrap font-serif text-sm leading-relaxed text-slate-800 dark:text-slate-200">
+                    <pre className="whitespace-pre-wrap font-serif text-sm leading-relaxed">
                       {pretResult}
                     </pre>
                   </div>
                 )}
               </div>
             ) : (
-              renderLockedGate('Rasmiy Ogohlantirish Xati (Pretenziya) Generatori')
-            )
-          )}
+              renderLockedGate('5. Pretenziya Xati')
+            ))}
 
-          {/* 6. OILA A'ZOLARI UCHUN HIMOYA (1 TA PRO - 3 TA YAQIN ODAM) */}
-          {activeTool === 'family' && (
-            proStatus.active ? (
-              <div className="bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-md p-6 space-y-6">
+          {/* 6. OILA HIMOYASI (1 TA KOD — 3 TA QURILMA) */}
+          {activeTool === 'family' &&
+            (proStatus.active ? (
+              <div className="bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-md p-6 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
                   <div>
                     <div className="flex items-center gap-2 text-[#D97706] dark:text-amber-400 text-xs font-semibold uppercase tracking-wider">
                       <Users className="w-4 h-4" />
-                      1 ta PRO obuna · 3 ta himoyalangan shaxs
+                      1 ta Kod — 3 ta Qurilma
                     </div>
-                    <h3 className="mt-1.5 text-xl font-bold text-slate-900 dark:text-white">Oila A’zolari Uchun Bepul VIP Himoya</h3>
+                    <h3 className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
+                      Oilaviy PRO Himoya (1 ta Kod — 3 ta Qurilma)
+                    </h3>
                     <p className="mt-1 text-xs text-slate-600 dark:text-slate-300 max-w-2xl">
-                      O‘zingizdan tashqari 2 ta yaqin insoningizning (ota-onangiz yoki turmush o‘rtog‘ingiz) email manzilini kiriting — ular ham Vexora VIP himoyasi va 24/7 SOS GPS tizimiga bepul ulanadi.
+                      O‘zingizdan tashqari yana 2 ta yaqin insoningiz (ota-ona yoki turmush o‘rtog‘i) qurilmasini VIP himoyaga ulang.
                     </p>
                   </div>
-                  <span className="font-mono text-xs px-3 py-1.5 rounded-lg bg-white dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 text-[#0F172A] dark:text-amber-400 font-semibold">
-                    Ulangan: {1 + familyMembers.length} / 3 kishi
+                  <span className="font-mono text-xs px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300/70 dark:border-amber-700/50 text-[#D97706] dark:text-amber-300 font-bold">
+                    Ulangan: {1 + familyMembers.length} / 3 qurilma
                   </span>
                 </div>
 
-                {/* Owner slot */}
-                <div className="p-4 rounded-xl bg-white dark:bg-[#0B1120] border border-amber-300 dark:border-amber-500/30 flex items-center justify-between gap-4">
-                  <div>
-                    <p className="text-sm font-bold text-slate-900 dark:text-white">1. {account?.name || 'Asosiy PRO egasi'} (Siz)</p>
-                    <p className="text-xs font-mono text-slate-500 dark:text-slate-400">{account?.email || 'Profil egasi'}</p>
-                  </div>
-                  <span className="text-xs font-bold text-[#D97706] dark:text-amber-400">Asosiy VIP himoya</span>
-                </div>
-
-                {/* Up to 2 family member slots */}
-                <div className="space-y-3">
-                  {familyMembers.map((m, i) => (
-                    <div key={m.id} className="p-4 rounded-xl bg-white dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
-                      <div>
-                        <p className="text-sm font-bold text-slate-900 dark:text-white">
-                          {i + 2}. {m.name} · <span className="text-[#D97706] dark:text-amber-400 text-xs font-medium">{m.relation}</span>
-                        </p>
-                        <p className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5">{m.email} · VIP + 24/7 SOS GPS faol</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteFamilyMember(m.id)}
-                        className="p-2 rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-slate-100 dark:hover:bg-slate-900 cursor-pointer"
-                        aria-label="O‘chirish"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                {account?.lastProCode && (
+                  <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-700/50 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-xs">
+                      <Smartphone className="w-4 h-4 text-[#D97706] shrink-0" />
+                      <span>Oilaviy ulashish uchun VIP kodingiz:</span>
+                      <span className="font-mono font-bold text-[#D97706] dark:text-amber-300 tracking-wider">
+                        {account.lastProCode}
+                      </span>
                     </div>
-                  ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(account.lastProCode || '');
+                        setCopiedShareCode(true);
+                        reportAction('VIP kod nusxalandi', { speak: false });
+                        window.setTimeout(() => setCopiedShareCode(false), 2000);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] dark:bg-[#D97706] text-white text-xs font-semibold cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      {copiedShareCode ? 'Nusxalandi' : 'Kodni nusxalash'}
+                    </button>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="p-4 rounded-xl bg-[#F8FAFC] dark:bg-[#0B1120] border border-amber-300 dark:border-amber-500/40">
+                    <p className="text-[11px] font-mono font-bold text-[#D97706] dark:text-amber-400">
+                      1-QURILMA · ASOSIY
+                    </p>
+                    <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white truncate">
+                      {account?.name || 'Asosiy PRO egasi'} (Siz)
+                    </p>
+                    <p className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                      {account?.email || 'Faol qurilma'}
+                    </p>
+                  </div>
+
+                  {[0, 1].map((slotIdx) => {
+                    const member = familyMembers[slotIdx];
+                    if (member) {
+                      return (
+                        <div
+                          key={member.id}
+                          className="p-4 rounded-xl bg-[#F8FAFC] dark:bg-[#0B1120] border border-emerald-300 dark:border-emerald-700/60 flex items-start justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                              {slotIdx + 2}-QURILMA · ULANGAN
+                            </p>
+                            <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white truncate">
+                              {member.name}
+                            </p>
+                            <p className="text-xs text-[#D97706] dark:text-amber-400 font-medium">
+                              {member.relation}
+                            </p>
+                            <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                              {member.email}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteFamilyMember(member.id)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 cursor-pointer shrink-0"
+                            aria-label="O‘chirish"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div
+                        key={`empty-${slotIdx}`}
+                        className="p-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-[#F8FAFC]/50 dark:bg-[#0B1120]/50 flex flex-col justify-center"
+                      >
+                        <p className="text-[11px] font-mono font-bold text-slate-400">
+                          {slotIdx + 2}-QURILMA · BO‘SH
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                          Ota-ona yoki turmush o‘rtog‘ingizni quyidan ulang
+                        </p>
+                      </div>
+                    );
+                  })}
                 </div>
 
                 {familyMembers.length < 2 ? (
-                  <form onSubmit={handleAddFamilyMember} className="bg-white dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-12 gap-3">
+                  <form
+                    onSubmit={handleAddFamilyMember}
+                    className="bg-[#F8FAFC] dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-12 gap-3"
+                  >
                     <input
                       type="text"
                       required
                       value={famName}
                       onChange={(e) => setFamName(e.target.value)}
                       placeholder="Yaqin insoningiz ismi"
-                      className="sm:col-span-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0F172A] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
+                      className="sm:col-span-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0F172A] px-3.5 py-2.5 text-sm"
                     />
                     <select
                       value={famRelation}
                       onChange={(e) => setFamRelation(e.target.value)}
-                      className="sm:col-span-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0F172A] px-3 py-2.5 text-sm text-slate-900 dark:text-white"
+                      className="sm:col-span-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0F172A] px-3 py-2.5 text-sm"
                     >
                       <option value="Ota-onam">Ota-onam</option>
                       <option value="Turmush o‘rtog‘im">Turmush o‘rtog‘im</option>
@@ -1529,141 +1594,136 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
                       required
                       value={famEmail}
                       onChange={(e) => setFamEmail(e.target.value)}
-                      placeholder="Email manzili (gmail/mail)"
-                      className="sm:col-span-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0F172A] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
+                      placeholder="Email manzili"
+                      className="sm:col-span-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0F172A] px-3.5 py-2.5 text-sm"
                     />
                     <button
                       type="submit"
-                      className="sm:col-span-2 rounded-xl bg-[#D97706] hover:bg-amber-500 text-white text-sm font-semibold px-4 py-2.5 cursor-pointer"
+                      className="sm:col-span-2 rounded-xl bg-[#D97706] hover:bg-amber-600 text-white text-sm font-semibold px-4 py-2.5 cursor-pointer"
                     >
                       Ulash
                     </button>
                   </form>
                 ) : (
                   <p className="text-xs text-emerald-700 dark:text-emerald-400 font-medium">
-                    Barcha 3 ta o‘rin band (Siz + 2 ta oila a’zosi VIP himoya va 24/7 SOS GPS ga ulangan).
+                    Barcha 3 ta qurilma himoyalangan.
                   </p>
                 )}
 
                 {famMsg && <p className="text-xs text-emerald-700 dark:text-emerald-400">{famMsg}</p>}
               </div>
             ) : (
-              renderLockedGate('Oila A’zolari Uchun Himoya (1 ta PRO — 3 ta Yaqin Odam)')
-            )
-          )}
+              renderLockedGate('6. Oila Himoyasi (1 ta Kod — 3 ta Qurilma)')
+            ))}
 
-          {/* 7. O'ZBEKISTON YURIDIK XARITASI + O'ZBEKCHA GPS NAVIGATOR */}
-          {activeTool === 'map' && (
-            proStatus.active ? (
-              <ProLegalMapNavigator regionalCourts={regionalCourts} userName={effectiveUserName} />
-            ) : (
-              renderLockedGate('O‘zbekiston Yuridik Xaritasi va O‘zbekcha GPS Navigator')
-            )
-          )}
-
-          {/* 8. JONLI SUD SIMULYATORI */}
-          {activeTool === 'court-sim' && (
-            proStatus.active ? (
+          {/* 8. SUD SIMULYATORI */}
+          {activeTool === 'court-sim' &&
+            (proStatus.active ? (
               <ProCourtSimulator userName={effectiveUserName} />
             ) : (
-              renderLockedGate('Jonli Sud Simulyatori (10 ta Eng Qiyin Savol)')
-            )
-          )}
+              renderLockedGate('8. Sud Simulyatori')
+            ))}
 
-          {/* 9. FIRIBGAR VA HAMKORNI 10 SONIYADA FOSH QILISH */}
-          {activeTool === 'scam-check' && (
-            proStatus.active ? (
+          {/* 9. FIRIBGARNI FOSH QILISH */}
+          {activeTool === 'scam-check' &&
+            (proStatus.active ? (
               <ProScamChecker userName={effectiveUserName} />
             ) : (
-              renderLockedGate('Firibgar va Hamkorni Fosh Qilish')
-            )
-          )}
+              renderLockedGate('9. Firibgarni Fosh Qilish')
+            ))}
 
-          {/* 10. JARIMA VA QARZLARNI QONUNIY BEKOR QILISH */}
-          {activeTool === 'annulment' && (
-            proStatus.active ? (
+          {/* 10. JARIMA / QARZNI BEKOR QILISH */}
+          {activeTool === 'annulment' &&
+            (proStatus.active ? (
               <ProAnnulmentWizard regionalCourts={regionalCourts} userName={effectiveUserName} />
             ) : (
-              renderLockedGate('Jarima va Qarzlarni Qonuniy Bekor Qilish Ustasi')
-            )
-          )}
+              renderLockedGate('10. Jarima / Qarzni Bekor Qilish')
+            ))}
 
-          {/* 11. XALQARO VA O'ZBEKISTON MEHNAT MIGRATSIYASI HUQUQIY QALQONI */}
-          {activeTool === 'migration' && (
-            proStatus.active ? (
+          {/* 11. MEHNAT MIGRATSIYASI */}
+          {activeTool === 'migration' &&
+            (proStatus.active ? (
               <ProMigrationShield userName={effectiveUserName} />
             ) : (
-              renderLockedGate('Xalqaro va O‘zbekiston Mehnat Migratsiyasi Huquqiy Qalqoni')
-            )
-          )}
+              renderLockedGate('11. Mehnat Migratsiyasi')
+            ))}
 
-          {/* 12. KOMMUNAL TO'LOVLAR ASOSSIZ QARZDORLIKKA QARSHI HIMOYA */}
-          {activeTool === 'utility' && (
-            proStatus.active ? (
+          {/* 12. KOMMUNAL QARZ HIMOYASI */}
+          {activeTool === 'utility' &&
+            (proStatus.active ? (
               <ProUtilityShield userName={effectiveUserName} />
             ) : (
-              renderLockedGate('Kommunal To‘lovlar (Elektr, Gaz, Suv) Asossiz Qarzdorlikka Qarshi Himoya')
-            )
-          )}
+              renderLockedGate('12. Kommunal Qarz Himoyasi')
+            ))}
 
-          {/* 13. VEXORA KIBER-DETEKTIV */}
-          {activeTool === 'cyber-detective' && (
-            proStatus.active ? (
+          {/* 13. KIBER-DETEKTIV */}
+          {activeTool === 'cyber-detective' &&
+            (proStatus.active ? (
               <ProCyberDetective userName={effectiveUserName} />
             ) : (
-              renderLockedGate('Vexora Kiber-Detektiv')
-            )
-          )}
+              renderLockedGate('13. Kiber-Detektiv')
+            ))}
 
           {/* 14. SOXTA CHEK FOSH QILUVCHI */}
-          {activeTool === 'fake-receipt' && (
-            proStatus.active ? (
+          {activeTool === 'fake-receipt' &&
+            (proStatus.active ? (
               <ProFakeReceiptDetector userName={effectiveUserName} />
             ) : (
-              renderLockedGate('Soxta Chek Fosh Qiluvchi')
-            )
-          )}
+              renderLockedGate('14. Soxta Chek Fosh Qiluvchi')
+            ))}
 
-          {/* 15. DEEPFAKE VA SOXTA VIDEO/RASM ANIQLOVCHISI */}
-          {activeTool === 'deepfake' && (
-            proStatus.active ? (
+          {/* 15. DEEPFAKE RADARI */}
+          {activeTool === 'deepfake' &&
+            (proStatus.active ? (
               <ProDeepfakeDetector userName={effectiveUserName} />
             ) : (
-              renderLockedGate('Deepfake va Soxta Video/Rasm Aniqlovchisi')
-            )
-          )}
+              renderLockedGate('15. Deepfake Radari')
+            ))}
 
-          {/* 16. ONLAYN DO'KON VA TELEGRAM KANAL ISHONCHLILIK REYTINGI */}
-          {activeTool === 'shop-trust' && (
-            proStatus.active ? (
+          {/* 16. DO'KON / KANAL REYTINGI */}
+          {activeTool === 'shop-trust' &&
+            (proStatus.active ? (
               <ProShopTrustChecker userName={effectiveUserName} />
             ) : (
-              renderLockedGate('Onlayn Do‘kon va Telegram Kanal Ishonchlilik Reytingi')
-            )
-          )}
+              renderLockedGate('16. Do‘kon / Kanal Reytingi')
+            ))}
 
-          {/* 17. EMAIL VA PAROL XAVFSIZLIK RADARI */}
-          {activeTool === 'password-radar' && (
-            proStatus.active ? (
+          {/* 17. EMAIL & PAROL RADARI */}
+          {activeTool === 'password-radar' &&
+            (proStatus.active ? (
               <ProPasswordSecurityRadar userName={effectiveUserName} />
             ) : (
-              renderLockedGate('Email va Parol Xavfsizlik Radari')
-            )
-          )}
+              renderLockedGate('17. Email & Parol Radari')
+            ))}
 
-          {/* 18. VEXORA RASMIY QR HIMOYA YORLIG'I */}
+          {/* 18. QR HIMOYA YORLIG'I */}
           {activeTool === 'qr-badge' && <VexoraQrBadgeSection />}
 
-          {/* 19. 1-5 SONIYALIK TEZKOR FAOLLASHTIRISH VA PRO KOD */}
+          {/* AI YURIST XOTIRASI */}
+          {activeTool === 'memory' &&
+            (proStatus.active ? (
+              <ProCaseMemoryVault />
+            ) : (
+              renderLockedGate('Shaxsiy AI Yurist Xotirasi (Mening Ishlarim Tarixi)')
+            ))}
+
+          {/* 19. TEZKOR FAOLLASHTIRISH */}
           {activeTool === 'activate' && (
-            <div ref={activatePanelRef} className="scroll-mt-24 bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-md p-6 grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+            <div
+              ref={activatePanelRef}
+              className="scroll-mt-24 bg-[#F8FAFC] dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-md p-6 grid grid-cols-1 lg:grid-cols-2 gap-8 items-start"
+            >
               <div className="space-y-4">
                 <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#D97706] dark:text-amber-400">
                   <Crown className="w-4 h-4" />
                   Avtomatik 1–5 Soniyalik Tezkor Faollashtirish
                 </div>
                 <h3 className="text-2xl font-bold text-slate-900 dark:text-white">
-                  Vexora PRO — <span className="font-mono tabular-nums text-[#D97706] dark:text-amber-400">{proPrice.toLocaleString('uz-UZ')} so‘m</span> / oy
+                  Vexora PRO —{' '}
+                  <span className="font-mono tabular-nums text-[#D97706] dark:text-amber-400">
+                    {proPrice.toLocaleString('uz-UZ')} so‘m
+                  </span>{' '}
+                  / oy
                 </h3>
                 <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                   To‘lovni amalga oshirgandan so‘ng chek skrinshotini shu yerga yuklang. AI chekni 1–5 soniya ichida tekshirib sizga 1 oylik PRO kodi beradi va Vexora PRO rejimini darhol yoqadi.
@@ -1672,8 +1732,12 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
                 {cardNumber && cardNumber.trim() ? (
                   <div className="p-4 rounded-xl bg-white dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
                     <div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">Qabul qiluvchi karta ({cardHolder})</p>
-                      <p className="mt-1 text-lg font-bold font-mono tracking-wider text-slate-900 dark:text-white">{cardNumber}</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Qabul qiluvchi karta ({cardHolder})
+                      </p>
+                      <p className="mt-1 text-lg font-bold font-mono tracking-wider text-slate-900 dark:text-white">
+                        {cardNumber}
+                      </p>
                     </div>
                     <button
                       type="button"
@@ -1682,7 +1746,7 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
                         setCopiedCard(true);
                         setTimeout(() => setCopiedCard(false), 2000);
                       }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F172A] dark:bg-slate-800 hover:bg-blue-900 dark:hover:bg-slate-700 text-xs font-semibold text-white cursor-pointer shrink-0"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F172A] dark:bg-slate-800 hover:bg-blue-900 text-xs font-semibold text-white cursor-pointer shrink-0"
                     >
                       <Copy className="w-3.5 h-3.5" />
                       {copiedCard ? 'Nusxalandi' : 'Karta nusxalash'}
@@ -1691,7 +1755,11 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
                 ) : (
                   <div className="p-4 rounded-xl bg-amber-50/80 dark:bg-[#0B1120] border border-amber-300 dark:border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <p className="text-sm font-medium text-amber-950 dark:text-amber-100">
-                      Karta raqami tez orada qo&apos;shiladi (Admin: <span className="font-mono text-[#D97706] dark:text-amber-400">@vexora_rasmiy_bot</span>)
+                      Karta raqami tez orada qo&apos;shiladi (Admin:{' '}
+                      <span className="font-mono text-[#D97706] dark:text-amber-400">
+                        @vexora_rasmiy_bot
+                      </span>
+                      )
                     </p>
                     <a
                       href="https://t.me/vexora_rasmiy_bot"
@@ -1705,35 +1773,37 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
                   </div>
                 )}
 
-                {/* PRO / VIP Code Activation Form */}
                 <div className="p-5 rounded-xl bg-white dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 space-y-3">
                   <div className="flex items-center gap-2 text-xs font-semibold text-[#D97706] dark:text-amber-400">
                     <KeyRound className="w-4 h-4" />
                     PRO yoki VIP kod orqali kirish
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Sizda maxsus PRO kodi yoki VIP kirish kodi bo‘lsa, to‘lovsiz darhol faollashtiring:
-                  </p>
                   <form onSubmit={handleRedeemProCode} className="flex flex-col sm:flex-row gap-2.5">
                     <input
                       type="text"
                       value={proCodeInput}
                       onChange={(e) => setProCodeInput(e.target.value)}
                       placeholder="PRO yoki VIP kodni kiriting"
-                      className="flex-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0F172A] px-3.5 py-2.5 text-sm font-mono uppercase text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 placeholder:normal-case focus:border-[#1E3A8A] dark:focus:border-amber-500 focus:outline-none"
+                      className="flex-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0F172A] px-3.5 py-2.5 text-sm font-mono uppercase"
                     />
                     <button
                       type="submit"
                       disabled={proCodeLoading || !proCodeInput.trim()}
-                      className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F172A] dark:bg-[#D97706] hover:bg-blue-900 dark:hover:bg-amber-500 text-white text-sm font-semibold disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
+                      className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F172A] dark:bg-[#D97706] text-white text-sm font-semibold disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
                     >
-                      {proCodeLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
+                      {proCodeLoading ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <KeyRound className="w-4 h-4" />
+                      )}
                       {proCodeLoading ? 'Tekshirilmoqda...' : 'Kodni faollashtirish'}
                     </button>
                   </form>
 
                   {proCodeError && (
-                    <p className="text-xs text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-lg p-2.5">{proCodeError}</p>
+                    <p className="text-xs text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-lg p-2.5">
+                      {proCodeError}
+                    </p>
                   )}
 
                   {proCodeSuccess && (
@@ -1743,40 +1813,38 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
                     </div>
                   )}
                 </div>
-
-                <div className="pt-1">
-                  <a
-                    href="https://t.me/vexora_rasmiy_bot"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-2 text-xs font-semibold text-[#D97706] dark:text-amber-400 hover:text-amber-800 dark:hover:text-amber-300 underline underline-offset-4"
-                  >
-                    Yoki @vexora_rasmiy_bot orqali chek yuborish
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                </div>
               </div>
 
               <div className="bg-white dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-md p-6 space-y-4">
-                <span className="block text-sm font-semibold text-slate-900 dark:text-white">To‘lov chekini yuklash (Click / Payme / Uzum)</span>
+                <span className="block text-sm font-semibold text-slate-900 dark:text-white">
+                  To‘lov chekini yuklash (Click / Payme / Uzum)
+                </span>
                 <label className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-amber-500 bg-blue-50/40 dark:bg-[#0F172A]/60 p-8 text-center transition-colors cursor-pointer">
                   {receiptLoading ? (
                     <>
                       <Loader2 className="w-8 h-8 text-amber-600 dark:text-amber-400 animate-spin" />
-                      <span className="mt-3 text-sm font-semibold text-slate-900 dark:text-white">Chek tekshirilmoqda (1–5 soniya)...</span>
+                      <span className="mt-3 text-sm font-semibold">Chek tekshirilmoqda...</span>
                     </>
                   ) : (
                     <>
                       <Upload className="w-8 h-8 text-amber-600 dark:text-amber-400" />
-                      <span className="mt-3 text-sm font-semibold text-slate-900 dark:text-white">Chek rasmini tanlang</span>
-                      <span className="mt-1 text-xs text-slate-500 dark:text-slate-400">JPG, PNG yoki WebP skrinshot</span>
+                      <span className="mt-3 text-sm font-semibold">Chek rasmini tanlang</span>
+                      <span className="mt-1 text-xs text-slate-500">JPG, PNG yoki WebP skrinshot</span>
                     </>
                   )}
-                  <input type="file" accept="image/*" onChange={handleReceiptUpload} disabled={receiptLoading} className="hidden" />
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleReceiptUpload}
+                    disabled={receiptLoading}
+                    className="hidden"
+                  />
                 </label>
 
                 {receiptError && (
-                  <p className="text-xs text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-xl p-3">{receiptError}</p>
+                  <p className="text-xs text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-xl p-3">
+                    {receiptError}
+                  </p>
                 )}
 
                 {receiptResult && (
@@ -1791,12 +1859,13 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
                       <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
                       <p>{receiptResult.message}</p>
                     </div>
-
                     {receiptResult.ok && receiptResult.issuedProCode && (
                       <div className="p-3 rounded-lg bg-white dark:bg-[#0F172A]/90 border border-emerald-300 dark:border-emerald-500/40 flex items-center justify-between gap-3">
                         <div>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">1 oylik PRO kodingiz:</p>
-                          <p className="font-mono text-sm font-bold text-[#D97706] dark:text-amber-400 tracking-wider">{receiptResult.issuedProCode}</p>
+                          <p className="text-[11px] text-slate-500">1 oylik PRO kodingiz:</p>
+                          <p className="font-mono text-sm font-bold text-[#D97706] tracking-wider">
+                            {receiptResult.issuedProCode}
+                          </p>
                         </div>
                         <button
                           type="button"
@@ -1807,7 +1876,7 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
                               setTimeout(() => setCopiedProCode(false), 2000);
                             }
                           }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] dark:bg-slate-800 hover:bg-blue-900 dark:hover:bg-slate-700 text-xs font-semibold text-white cursor-pointer shrink-0"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] text-xs font-semibold text-white cursor-pointer shrink-0"
                         >
                           <Copy className="w-3.5 h-3.5" />
                           {copiedProCode ? 'Nusxalandi' : 'Nusxalash'}
@@ -1818,6 +1887,43 @@ export const ProWorkspace: React.FC<ProWorkspaceProps> = ({
                 )}
               </div>
             </div>
+          )}
+        </div>
+
+        {/* Telegram Guruh va Kanal Kiber-Qalqoni (@vexora_rasmiy_bot) */}
+        <div className="rounded-2xl border border-sky-300/70 dark:border-sky-700/60 bg-gradient-to-br from-slate-950 via-[#0C192E] to-slate-900 text-white shadow-xl p-6 flex flex-wrap items-center justify-between gap-4">
+          <div className="max-w-3xl">
+            <div className="inline-flex items-center gap-2 text-xs font-mono font-bold uppercase tracking-wider text-amber-400">
+              <ShieldCheck className="w-4 h-4" />
+              Vexora PRO · Telegram Himoya
+            </div>
+            <h3 className="mt-1 text-lg sm:text-xl font-bold text-white">
+              🛡️ Telegram Guruh va Kanal Kiber-Qalqoni (@vexora_rasmiy_bot)
+            </h3>
+            <p className="mt-1.5 text-xs sm:text-sm text-sky-100 leading-relaxed">
+              Botni guruhga qo‘shgach, unga «Xabarlarni o‘chirish» (Administrator) huquqini bering — shunda zararli .apk, .exe, .ahk va fishing havolalarni 1 soniyada o‘chiradi
+            </p>
+          </div>
+          {proStatus.active ? (
+            <a
+              href={TELEGRAM_ADD_GROUP_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#D97706] hover:bg-amber-500 text-white text-sm font-bold whitespace-nowrap shrink-0"
+            >
+              <Bot className="w-4 h-4" />
+              Botni guruhga qo‘shish
+              <ExternalLink className="w-4 h-4" />
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setActiveTool('activate')}
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#D97706] hover:bg-amber-500 text-white text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Crown className="w-4 h-4" />
+              PRO bilan faollashtirish
+            </button>
           )}
         </div>
       </div>

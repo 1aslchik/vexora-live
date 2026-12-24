@@ -70,7 +70,7 @@ export interface UserAccount {
   name: string;
   email: string;
   birthday: string; // YYYY-MM-DD
-  authMethod: 'google' | 'email';
+  authMethod: 'google' | 'github' | 'apple' | 'telegram' | 'email' | 'guest';
   proExpiresAt: string | null; // ISO date string
   proActivatedVia: 'receipt' | 'bot' | 'birthday' | 'code' | null;
   lastProCode?: string;

@@ -28,12 +28,14 @@ import {
   loadAccount,
   loadDeadlines,
   loadFamilyMembers,
+  loadHolidayEffectsEnabled,
   loadLockedBirthday,
   loadTheme,
   loadVaultMeta,
   putVaultBlob,
   saveAccount,
   saveDeadlines,
+  saveHolidayEffectsEnabled,
   saveLockedBirthday,
   saveTheme,
   saveVaultMeta,
@@ -72,7 +74,9 @@ import { CyberRadarHeroShield } from './components/CyberRadarHeroShield';
 import { UzbekistanCyberPulseMap } from './components/UzbekistanCyberPulseMap';
 import { LiveCyberLawTicker } from './components/LiveCyberLawTicker';
 import { UniversalSmartSearch } from './components/UniversalSmartSearch';
-import { PWAInstallButton } from './components/PWAInstallButton';
+import { VexoraLandingPage } from './components/VexoraLandingPage';
+import { HolidayAmbientOverlay } from './components/HolidayAmbientOverlay';
+import { FreeScriptsAndScamsSection } from './components/FreeScriptsAndScamsSection';
 import { VoiceCommandControl, type VoiceCommandAction } from './components/VoiceCommandControl';
 import { getApiJson, postApiJson } from './utils/apiClient';
 
@@ -219,11 +223,16 @@ export function App() {
   const [vaultRefreshKey, setVaultRefreshKey] = useState(0);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => loadTheme());
   const [autoVoice, setAutoVoice] = useState<boolean>(() => isAutoVoiceEnabled());
+  const [holidayEffectsEnabled, setHolidayEffectsEnabled] = useState<boolean>(() =>
+    loadHolidayEffectsEnabled()
+  );
   const [lockedBirthday, setLockedBirthday] = useState<string>(() => loadLockedBirthday());
   const [toasts, setToasts] = useState<ActionToast[]>([]);
   const [brokenCards, setBrokenCards] = useState<Record<string, boolean>>({});
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [proActivateSignal, setProActivateSignal] = useState(0);
+  const [hasEnteredApp, setHasEnteredApp] = useState(false);
+  const [guestMode, setGuestMode] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -367,7 +376,8 @@ export function App() {
     account?.email && (storeConfig.bannedEmails || []).includes(account.email.trim().toLowerCase())
   );
 
-  const holiday = detectActiveHoliday(now, storeConfig.holidayOverride);
+  const rawHoliday = detectActiveHoliday(now, storeConfig.holidayOverride);
+  const holiday = holidayEffectsEnabled ? rawHoliday : null;
   const proStatus = isBannedUser
     ? { active: false, reason: 'none' as const, expiresLabel: '' }
     : isProActive(account, now, allFamilyGrantedEmails);
@@ -438,7 +448,30 @@ export function App() {
   const handleLogout = () => {
     setAccount(null);
     saveAccount(null);
+    setGuestMode(false);
+    setHasEnteredApp(false);
     reportAction('Tizimdan chiqildi', { type: 'info' });
+  };
+
+  const handleLandingAuthenticated = (nextAccount: UserAccount) => {
+    setAccount(nextAccount);
+    saveAccount(nextAccount);
+    if (nextAccount.birthday) {
+      const persisted = saveLockedBirthday(nextAccount.birthday) || nextAccount.birthday;
+      setLockedBirthday(persisted);
+    }
+    setGuestMode(false);
+    setHasEnteredApp(true);
+    selectSection('home');
+    reportAction('Tizimga muvaffaqiyatli kirildi');
+    void logUserEvent('login', { email: nextAccount.email, name: nextAccount.name }, nextAccount.authMethod);
+  };
+
+  const handleEnterGuest = () => {
+    setGuestMode(true);
+    setHasEnteredApp(true);
+    selectSection('home');
+    reportAction('Mehmon rejimida kirildi', { type: 'info' });
   };
 
   const handleActivatePro = (via: 'receipt' | 'bot' | 'code', durationDays = 30, proCode?: string) => {
@@ -487,6 +520,24 @@ export function App() {
 
   const currentAd = activeAdIndex !== null ? storeConfig.aiAds[activeAdIndex] : null;
 
+  if (!hasEnteredApp) {
+    return (
+      <div className="dark relative min-h-screen flex flex-col bg-[#060913] text-slate-100">
+        <CyberParticleBackground theme="dark" />
+        <VexoraLandingPage
+          existingAccount={account}
+          onContinueExisting={() => {
+            setGuestMode(false);
+            setHasEnteredApp(true);
+            selectSection('home');
+          }}
+          onAuthenticated={handleLandingAuthenticated}
+          onEnterGuest={handleEnterGuest}
+        />
+      </div>
+    );
+  }
+
   return (
     <div
       className={`relative min-h-screen flex flex-col ${
@@ -495,6 +546,9 @@ export function App() {
     >
       {/* Interactive Cyber-Grid Particle Network Background */}
       <CyberParticleBackground theme={theme} />
+
+      {/* 5-Day Automatic Uzbekistan Holiday Ambient Effects */}
+      <HolidayAmbientOverlay holiday={rawHoliday} enabled={holidayEffectsEnabled} />
 
       {/* National Holiday Ribbon (Auto 00:00–23:59:59) */}
       {holiday && (
@@ -670,8 +724,6 @@ export function App() {
               <span className="2xl:hidden">Bot</span>
             </a>
 
-            <PWAInstallButton />
-
             <VoiceCommandControl onCommand={handleVoiceCommand} />
 
             <button
@@ -709,6 +761,40 @@ export function App() {
             <button
               type="button"
               onClick={() => {
+                const next = !holidayEffectsEnabled;
+                setHolidayEffectsEnabled(next);
+                saveHolidayEffectsEnabled(next);
+                reportAction(next ? 'Bayram bezaklari yoqildi' : 'Bayram bezaklari o‘chirildi', {
+                  type: 'info',
+                  speak: false,
+                });
+              }}
+              aria-pressed={holidayEffectsEnabled}
+              title={
+                holidayEffectsEnabled
+                  ? 'Bayram effektlari yoqilgan (o‘chirish uchun bosing)'
+                  : 'Bayram effektlari o‘chirilgan (yoqish uchun bosing)'
+              }
+              className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-xl border text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                holidayEffectsEnabled
+                  ? 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100 dark:bg-amber-950/50 dark:border-amber-700/70 dark:text-amber-300 dark:hover:bg-amber-900/50'
+                  : 'bg-[#F8FAFC] border-slate-200 text-slate-600 hover:bg-slate-100 dark:bg-[#0F172A] dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Sparkles
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  holidayEffectsEnabled ? 'text-[#D97706] dark:text-amber-400' : 'text-slate-400'
+                }`}
+              />
+              <span className="hidden sm:inline">
+                {holidayEffectsEnabled ? 'Bayram: YOQIQ' : 'Bayram: O‘CHIQ'}
+              </span>
+              <span className="sm:hidden">{holidayEffectsEnabled ? 'Bayram' : 'O‘chiq'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 const next = theme === 'light' ? 'dark' : 'light';
                 setTheme(next);
                 reportAction(next === 'dark' ? 'Kechki rejim yoqildi' : 'Kunduzgi rejim yoqildi', { type: 'info' });
@@ -730,19 +816,25 @@ export function App() {
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setAuthName(account?.name || '');
-                setAuthEmail(account?.email || '');
-                setAuthBirthday(effectiveLockedBirthday);
-                setAuthModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#D97706] hover:bg-amber-700 text-white text-[11px] sm:text-xs font-semibold shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {proStatus.active && <Crown className="w-3.5 h-3.5 text-white shrink-0" />}
-              <span>{account ? (proStatus.active ? 'VIP Profil' : account.name.split(' ')[0]) : 'Kirish'}</span>
-            </button>
+            {account ? (
+              <button
+                type="button"
+                onClick={() => selectSection('kabinet')}
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#D97706] hover:bg-amber-700 text-white text-[11px] sm:text-xs font-semibold shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {proStatus.active && <Crown className="w-3.5 h-3.5 text-white shrink-0" />}
+                <span>{proStatus.active ? 'VIP Profil' : account.name.split(' ')[0]}</span>
+              </button>
+            ) : guestMode ? (
+              <button
+                type="button"
+                onClick={() => setHasEnteredApp(false)}
+                title="Ta’rif va kirish sahifasiga qaytish"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0F172A] hover:border-[#D97706] text-[#0F172A] dark:text-slate-200 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span>Mehmon · Chiqish</span>
+              </button>
+            ) : null}
           </div>
         </div>
 
@@ -1048,6 +1140,11 @@ export function App() {
 
             {/* Kundalik Huquqiy Layfxak */}
             <DailyLifehackCard />
+
+            <div className="vexora-section-divider" />
+
+            {/* Bepul: 15 Soniyalik Jonli Skriptlar + Firibgarlar Tuzog'i Top-5 */}
+            <FreeScriptsAndScamsSection onOpenCyber={() => selectSection('kiber')} />
 
             <div className="vexora-section-divider" />
 

@@ -1083,7 +1083,7 @@ function parseAiJson<T>(rawText: string | undefined): T {
 function getGeminiErrorStatus(err: unknown): { status: number; message: string } {
   const msg = err instanceof Error ? err.message : String(err);
   if (msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED') || msg.includes('403') || msg.includes('400')) {
-    return { status: 400, message: 'Gemini API kaliti noto‘g‘ri yoki ruxsat etilmagan. Settings > Secrets panelidan tekshiring.' };
+    return { status: 503, message: 'AI xizmati vaqtincha band. Bir necha soniyadan so‘ng qayta urinib ko‘ring.' };
   }
   if (msg.includes('RESOURCE_EXHAUSTED') || msg.includes('429')) {
     return { status: 429, message: 'So‘rovlar limiti vaqtincha to‘ldi. Bir necha soniyadan so‘ng qayta urinib ko‘ring.' };
@@ -1091,7 +1091,7 @@ function getGeminiErrorStatus(err: unknown): { status: number; message: string }
   if (msg.includes('503') || msg.includes('UNAVAILABLE') || msg.toLowerCase().includes('high demand')) {
     return { status: 503, message: 'AI xizmati hozir yuklama ostida. Bir necha soniyadan so‘ng qayta urinib ko‘ring.' };
   }
-  return { status: 500, message: msg || 'AI xizmatida kutilmagan xatolik yuz berdi.' };
+  return { status: 500, message: 'AI xizmatida vaqtincha uzilish yuz berdi. Qayta urinib ko‘ring.' };
 }
 
 interface VexoraInteractionParams {

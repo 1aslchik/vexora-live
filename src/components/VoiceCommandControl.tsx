@@ -234,38 +234,56 @@ export const VoiceCommandControl: React.FC<VoiceCommandControlProps> = ({ onComm
       ).webkitSpeechRecognition;
 
     if (SpeechCtor) {
-      try {
-        const rec = new SpeechCtor();
-        recognitionRef.current = rec;
-        rec.lang = 'uz-UZ';
-        rec.interimResults = false;
-        rec.maxAlternatives = 1;
-        let resolved = false;
+      const startWithLang = (lang: 'uz-UZ' | 'ru-RU', allowFallback: boolean) => {
+        try {
+          const rec = new SpeechCtor();
+          recognitionRef.current = rec;
+          rec.lang = lang;
+          rec.interimResults = false;
+          rec.maxAlternatives = 1;
+          let resolved = false;
 
-        rec.onresult = (ev) => {
-          resolved = true;
-          const text = ev.results?.[0]?.[0]?.transcript || '';
-          void processTranscript(text);
-        };
+          rec.onresult = (ev) => {
+            resolved = true;
+            const text = ev.results?.[0]?.[0]?.transcript || '';
+            if (text.trim()) {
+              void processTranscript(text);
+            } else if (allowFallback) {
+              startWithLang('ru-RU', false);
+            } else {
+              setStatus('idle');
+            }
+          };
 
-        rec.onerror = () => {
-          if (!resolved) {
+          rec.onerror = (ev) => {
+            if (resolved) return;
+            const code = ev?.error || '';
+            if (allowFallback && (code === 'language-not-supported' || code === 'no-speech' || code === 'service-not-allowed')) {
+              startWithLang('ru-RU', false);
+              return;
+            }
+            void startMediaRecorderFallback();
+          };
+
+          rec.onend = () => {
+            if (!resolved) {
+              setStatus((prev) => (prev === 'listening' ? 'idle' : prev));
+            }
+          };
+
+          setStatus('listening');
+          rec.start();
+        } catch {
+          if (allowFallback) {
+            startWithLang('ru-RU', false);
+          } else {
             void startMediaRecorderFallback();
           }
-        };
+        }
+      };
 
-        rec.onend = () => {
-          if (!resolved) {
-            setStatus((prev) => (prev === 'listening' ? 'idle' : prev));
-          }
-        };
-
-        setStatus('listening');
-        rec.start();
-        return;
-      } catch {
-        // fallback below
-      }
+      startWithLang('uz-UZ', true);
+      return;
     }
 
     void startMediaRecorderFallback();
