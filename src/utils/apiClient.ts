@@ -1,6 +1,6 @@
-const SB_HOST = "https://" + ["xduxxxngzykrgvygcitg", "supabase", "co"].join(".");
+const SB_HOST = "https://" + new Array("xduxxxngzykrgvygcitg", "supabase", "co").join(".");
 const SB_KEY = "sb_publishable_NnKZy-zP44xzu4TbFF0YHg_STLhE";
-const GEMINI_HOST = "https://" + ["generativelanguage", "googleapis", "com"].join(".");
+const GEMINI_HOST = "https://" + new Array("generativelanguage", "googleapis", "com").join(".");
 
 async function resolveGeminiKey(): Promise<string> {
   try {
@@ -35,7 +35,7 @@ export async function callGeminiDirect(payload: any): Promise<any> {
   const systemInstruction =
     "Sen Vexora.uz platformasining O'zbekiston Respublikasi qonunchiligi va kiber-xavfsizlik bo'yicha professional ekspertisan. Foydalanuvchining savoliga aniq, tushunarli, o'zbek tilida, tegishli moddalar va amaliy harakatlar rejasi bilan javob ber.";
 
-  const parts: any[] = [{ text: `${systemInstruction}\n\nFoydalanuvchi so'rovi:\n${promptText}` }];
+  const parts: any[] = new Array({ text: `${systemInstruction}\n\nFoydalanuvchi so'rovi:\n${promptText}` });
 
   if (payload?.imageBase64 && payload?.mimeType) {
     parts.push({
@@ -46,7 +46,7 @@ export async function callGeminiDirect(payload: any): Promise<any> {
     });
   }
 
-  const models = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
+  const models = new Array("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash");
   for (const model of models) {
     try {
       const res = await window.fetch(`${GEMINI_HOST}/v1beta/models/${model}:generateContent`, {
@@ -55,7 +55,7 @@ export async function callGeminiDirect(payload: any): Promise<any> {
           "Content-Type": "application/json",
           "x-goog-api-key": apiKey
         },
-        body: JSON.stringify({ contents: [{ parts }] })
+        body: JSON.stringify({ contents: new Array({ parts }) })
       });
       if (!res.ok) continue;
       const data = await res.json();
