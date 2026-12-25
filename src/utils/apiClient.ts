@@ -31,6 +31,8 @@ export async function callGroqDirect(payload: any): Promise<any> {
     payload?.text ||
     payload?.message ||
     payload?.input ||
+    payload?.contractText ||
+    payload?.situation ||
     (typeof payload === "string" ? payload : JSON.stringify(payload));
 
   const res = await window.fetch(GROQ_URL, {
@@ -70,7 +72,8 @@ export async function callGroqDirect(payload: any): Promise<any> {
     answer: answerText,
     reply: answerText,
     analysis: answerText,
-    text: answerText
+    text: answerText,
+    summary: answerText
   };
 }
 
