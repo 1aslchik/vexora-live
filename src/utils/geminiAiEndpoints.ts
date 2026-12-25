@@ -1,8 +1,11 @@
-import { callGroqDirect, postApiJson, getApiJson } from "./apiClient";
+import { postApiJson } from "./apiClient";
 
-export async function runGeminiEndpoint(payload: any): Promise<any> {
-  return await callGroqDirect(payload);
+export function isAiEndpointUrl(url: string): boolean {
+  return typeof url === "string" && url.includes("/api/");
 }
 
-export { callGroqDirect, postApiJson, getApiJson };
-export default { runGeminiEndpoint, callGroqDirect, postApiJson, getApiJson };
+export async function dispatchAiEndpoint<T = any>(endpoint: string, payload?: any): Promise<T> {
+  return await postApiJson<T>(endpoint, payload || {});
+}
+
+export default { isAiEndpointUrl, dispatchAiEndpoint };
