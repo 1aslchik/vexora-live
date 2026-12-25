@@ -1,12 +1,10 @@
 // Pure browser direct API client:
 // - Never calls /api/* endpoints.
+// - Never asks the user for an API key.
 // - Automatically fetches settings.geminiKey from Supabase qonun_store (id=eq.1)
 //   using apikey: sb_publishable_NnKZy-zP44xzu4TbFF0YHg_STLhE and sends all AI requests
-//   - When key starts with "AQ." (Vertex AI Express key format):
-//     https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent?key={apiKey}
-//   - When key starts with "AIza" (Gemini Developer API key format):
-//     https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent with header "x-goog-api-key": apiKey
-// - Cycles automatically through gemini-2.5-flash -> gemini-2.5-flash-lite -> gemini-2.0-flash.
+//   directly to Groq API (https://api.groq.com/openai/v1/chat/completions)
+//   with model "llama-3.3-70b-versatile" and header Authorization: Bearer ${apiKey}.
 
 import type { CyberBlacklistEntry, CyberBlacklistTargetType, StoreConfig } from '../types/qonun';
 import {
@@ -21,23 +19,17 @@ import {
   type GeminiGenerateOptions,
 } from './geminiAiEndpoints';
 
-const GEMINI_REST_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
-const VERTEX_EXPRESS_REST_BASE = 'https://aiplatform.googleapis.com/v1/publishers/google/models';
+const GROQ_CHAT_COMPLETIONS_URL = 'https://api.groq.com/openai/v1/chat/completions';
+const GROQ_AUDIO_TRANSCRIPTIONS_URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
+const GROQ_MODEL = 'llama-3.3-70b-versatile';
+const GROQ_WHISPER_MODEL = 'whisper-large-v3-turbo';
 const DEFAULT_SUPABASE_URL = 'https://xduxxxngzykrgvygcitg.supabase.co';
 const DEFAULT_SUPABASE_API_KEY = 'sb_publishable_NnKZy-zP44xzu4TbFF0YHg_STLhE';
-const PRIMARY_GEMINI_MODEL = 'gemini-2.5-flash';
-const GEMINI_MODEL_CHAIN = [
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
-  'gemini-2.0-flash',
-] as const;
 const KEY_CACHE_TTL_MS = 60_000;
 
 let cachedGeminiKey: string | null = null;
 let cachedGeminiKeyAt = 0;
-const modelCooldownUntil = new Map<string, number>();
 
-const ttsWavBlobCache = new Map<string, Blob>();
 const ttsAudioUrlCache = new Map<string, string>();
 
 export class ApiError extends Error {
@@ -64,6 +56,8 @@ function sanitizeUserErrorMessage(msg: string): string {
     lower.includes('api_key') ||
     lower.includes('api key') ||
     lower.includes('gemini_api_key') ||
+    lower.includes('groq_api_key') ||
+    lower.includes('invalid_api_key') ||
     lower.includes('settings > secrets') ||
     lower.includes('permission_denied') ||
     lower.includes('qonun_store') ||
@@ -120,7 +114,7 @@ function extractGeminiKeyFromStoreRow(row: unknown): string {
   }
   if (settings && typeof settings === 'object') {
     const s = settings as Record<string, unknown>;
-    const key = cleanKeyString(s.geminiKey ?? s.gemini_key ?? s.apiKey);
+    const key = cleanKeyString(s.geminiKey ?? s.gemini_key ?? s.groqKey ?? s.groq_key ?? s.apiKey);
     if (key) return key;
   }
 
@@ -136,12 +130,19 @@ function extractGeminiKeyFromStoreRow(row: unknown): string {
     const d = nestedData as Record<string, unknown>;
     const nestedSettings = d.settings as Record<string, unknown> | undefined;
     const key = cleanKeyString(
-      nestedSettings?.geminiKey ?? nestedSettings?.gemini_key ?? d.geminiKey ?? d.gemini_key
+      nestedSettings?.geminiKey ??
+        nestedSettings?.gemini_key ??
+        nestedSettings?.groqKey ??
+        nestedSettings?.groq_key ??
+        d.geminiKey ??
+        d.gemini_key ??
+        d.groqKey ??
+        d.groq_key
     );
     if (key) return key;
   }
 
-  return cleanKeyString(rec.geminiKey ?? rec.gemini_key);
+  return cleanKeyString(rec.geminiKey ?? rec.gemini_key ?? rec.groqKey ?? rec.groq_key);
 }
 
 async function fetchGeminiKeyFromSupabase(): Promise<string> {
@@ -199,6 +200,10 @@ function readGeminiKeyFromLocalStorage(): string {
     'vexora_gemini_api_key',
     'gemini_api_key',
     'GEMINI_API_KEY',
+    'groqKey',
+    'vexora_groq_key',
+    'groq_api_key',
+    'GROQ_API_KEY',
   ];
   for (const k of directKeys) {
     const val = readLocalStorageString(k);
@@ -248,20 +253,25 @@ export async function resolveGeminiApiKey(forceRefresh = false): Promise<string 
   return null;
 }
 
-function parseGeminiRestError(status: number, rawBody: string): ApiError {
+function parseGroqRestError(status: number, rawBody: string): ApiError {
   let upstreamMsg = '';
+  let upstreamCode = '';
   try {
-    const parsed = JSON.parse(rawBody) as { error?: { message?: string; status?: string } };
-    upstreamMsg = parsed?.error?.message || parsed?.error?.status || '';
+    const parsed = JSON.parse(rawBody) as {
+      error?: { message?: string; type?: string; code?: string };
+    };
+    upstreamMsg = parsed?.error?.message || parsed?.error?.type || '';
+    upstreamCode = parsed?.error?.code || parsed?.error?.type || '';
   } catch {
     upstreamMsg = rawBody.slice(0, 200);
   }
 
   if (
-    upstreamMsg.includes('API_KEY_INVALID') ||
-    upstreamMsg.includes('PERMISSION_DENIED') ||
     status === 401 ||
-    status === 403
+    status === 403 ||
+    upstreamCode === 'invalid_api_key' ||
+    upstreamMsg.toLowerCase().includes('invalid api key') ||
+    upstreamMsg.toLowerCase().includes('unauthorized')
   ) {
     clearCachedGeminiKey();
     return new ApiError(
@@ -270,14 +280,18 @@ function parseGeminiRestError(status: number, rawBody: string): ApiError {
       'DIRECT_KEY_FALLBACK'
     );
   }
-  if (status === 429 || upstreamMsg.includes('RESOURCE_EXHAUSTED')) {
+  if (
+    status === 429 ||
+    upstreamCode === 'rate_limit_exceeded' ||
+    upstreamMsg.toLowerCase().includes('rate limit')
+  ) {
     return new ApiError(
       'So‘rovlar limiti vaqtincha to‘ldi. Bir necha soniyadan so‘ng qayta urinib ko‘ring.',
       429,
       'RESOURCE_EXHAUSTED'
     );
   }
-  if (status === 503 || upstreamMsg.includes('UNAVAILABLE') || upstreamMsg.toLowerCase().includes('high demand')) {
+  if (status === 503 || status === 502 || status === 504) {
     return new ApiError(
       'AI xizmati hozir yuklama ostida. Bir necha soniyadan so‘ng qayta urinib ko‘ring.',
       503,
@@ -286,7 +300,8 @@ function parseGeminiRestError(status: number, rawBody: string): ApiError {
   }
   return new ApiError(
     sanitizeUserErrorMessage(upstreamMsg) || 'AI xizmatida vaqtincha uzilish yuz berdi. Qayta urinib ko‘ring.',
-    status
+    status,
+    upstreamCode || undefined
   );
 }
 
@@ -303,111 +318,101 @@ function parseAiJson<T>(rawText: string | undefined): T {
   try {
     return JSON.parse(trimmed) as T;
   } catch {
+    const firstBrace = trimmed.indexOf('{');
+    const lastBrace = trimmed.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      try {
+        return JSON.parse(trimmed.slice(firstBrace, lastBrace + 1)) as T;
+      } catch {
+        // fall through
+      }
+    }
+    const firstBracket = trimmed.indexOf('[');
+    const lastBracket = trimmed.lastIndexOf(']');
+    if (firstBracket !== -1 && lastBracket > firstBracket) {
+      try {
+        return JSON.parse(trimmed.slice(firstBracket, lastBracket + 1)) as T;
+      } catch {
+        // fall through
+      }
+    }
     throw new ApiError('AI javobini tahlil qilishda xatolik yuz berdi. Qayta urinib ko‘ring.', 500);
   }
 }
 
-function buildGeminiRequestTarget(apiKey: string, model: string): {
-  endpoint: string;
-  headers: Record<string, string>;
-} {
-  const baseHeaders: Record<string, string> = {
-    'Content-Type': 'application/json',
-    Accept: 'application/json',
-  };
-
-  // Vertex AI Express keys start with "AQ."
-  if (apiKey.startsWith('AQ.')) {
-    return {
-      endpoint: `${VERTEX_EXPRESS_REST_BASE}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-      headers: baseHeaders,
-    };
-  }
-
-  // Standard Gemini Developer API keys (AIza...)
-  return {
-    endpoint: `${GEMINI_REST_BASE}/${encodeURIComponent(model)}:generateContent`,
-    headers: {
-      ...baseHeaders,
-      'x-goog-api-key': apiKey,
-    },
-  };
+interface GroqMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
 }
 
-async function callSingleGeminiModel(
+function buildGroqMessages(options: GeminiGenerateOptions): GroqMessage[] {
+  const messages: GroqMessage[] = [];
+  const wantsJson = options.responseMimeType === 'application/json' || Boolean(options.responseSchema);
+
+  const systemParts: string[] = [];
+  if (options.systemInstruction && options.systemInstruction.trim()) {
+    systemParts.push(options.systemInstruction.trim());
+  }
+  if (wantsJson) {
+    systemParts.push(
+      'Javobni FAQAT yaroqli JSON formatida qaytaring. Hech qanday qo‘shimcha izoh, kirish gap yoki markdown belgilari (```json) yozmang.'
+    );
+    if (options.responseSchema) {
+      systemParts.push(`Majburiy JSON sxemasi: ${JSON.stringify(options.responseSchema)}`);
+    }
+  }
+  if (systemParts.length > 0) {
+    messages.push({ role: 'system', content: systemParts.join('\n\n') });
+  }
+
+  const userChunks: string[] = [];
+  for (const part of options.parts) {
+    if (typeof part.text === 'string' && part.text.trim()) {
+      userChunks.push(part.text.trim());
+    } else if (part.inlineData?.mimeType) {
+      userChunks.push(
+        `[Foydalanuvchi ${part.inlineData.mimeType} formatidagi fayl/rasm biriktirdi. Mavjud matnli ma’lumotlar asosida eng aniq amaliy va huquqiy tahlil bering.]`
+      );
+    }
+  }
+
+  messages.push({
+    role: 'user',
+    content: userChunks.join('\n\n') || 'Iltimos, yordam bering.',
+  });
+
+  return messages;
+}
+
+async function sendGroqChatRequest(
   apiKey: string,
-  model: string,
-  options: GeminiGenerateOptions,
-  timeoutMs = 30000
-): Promise<string> {
-  const { endpoint, headers } = buildGeminiRequestTarget(apiKey, model);
-
-  const generationConfig: Record<string, unknown> = {};
-  if (options.maxOutputTokens) {
-    generationConfig.maxOutputTokens = options.maxOutputTokens;
-  }
-  if (options.responseMimeType) {
-    generationConfig.responseMimeType = options.responseMimeType;
-  }
-  if (options.responseSchema) {
-    generationConfig.responseSchema = options.responseSchema;
-  }
-
-  const requestBody: Record<string, unknown> = {
-    contents: [
-      {
-        role: 'user',
-        parts: options.parts,
-      },
-    ],
-  };
-
-  if (options.systemInstruction) {
-    requestBody.systemInstruction = {
-      parts: [{ text: options.systemInstruction }],
-    };
-  }
-  if (Object.keys(generationConfig).length > 0) {
-    requestBody.generationConfig = generationConfig;
-  }
-
+  requestBody: Record<string, unknown>,
+  timeoutMs: number
+): Promise<{ ok: boolean; status: number; raw: string }> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const res = await fetch(endpoint, {
+    const res = await fetch(GROQ_CHAT_COMPLETIONS_URL, {
       method: 'POST',
-      headers,
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
       body: JSON.stringify(requestBody),
       signal: controller.signal,
     });
-
     const raw = await res.text();
-    if (!res.ok) {
-      throw parseGeminiRestError(res.status, raw);
-    }
-
-    const parsed = JSON.parse(raw) as {
-      candidates?: Array<{
-        content?: {
-          parts?: Array<{ text?: string }>;
-        };
-      }>;
-    };
-
-    const parts = parsed.candidates?.[0]?.content?.parts;
-    if (!Array.isArray(parts)) return '';
-    return parts
-      .map((p) => (typeof p?.text === 'string' ? p.text : ''))
-      .join('')
-      .trim();
+    return { ok: res.ok, status: res.status, raw };
   } catch (err) {
-    if (err instanceof ApiError) throw err;
     if (err instanceof Error && err.name === 'AbortError') {
       throw new ApiError('AI javobi kutish vaqti tugadi. Qayta urinib ko‘ring.', 503, 'TIMEOUT');
     }
     throw new ApiError(
-      sanitizeUserErrorMessage(err instanceof Error ? err.message : 'AI xizmati bilan aloqada tarmoq xatoligi yuz berdi.'),
+      sanitizeUserErrorMessage(
+        err instanceof Error ? err.message : 'AI xizmati bilan aloqada tarmoq xatoligi yuz berdi.'
+      ),
       500
     );
   } finally {
@@ -415,67 +420,51 @@ async function callSingleGeminiModel(
   }
 }
 
-async function generateGeminiTextWithKey(apiKey: string, options: GeminiGenerateOptions): Promise<string> {
-  const now = Date.now();
-  const readyModels = GEMINI_MODEL_CHAIN.filter((m) => now >= (modelCooldownUntil.get(m) || 0));
-  const cooledModels = GEMINI_MODEL_CHAIN.filter((m) => now < (modelCooldownUntil.get(m) || 0));
-  const modelsToTry = [...readyModels, ...cooledModels];
+async function generateGroqTextWithKey(
+  apiKey: string,
+  options: GeminiGenerateOptions,
+  timeoutMs = 30000
+): Promise<string> {
+  const wantsJson = options.responseMimeType === 'application/json' || Boolean(options.responseSchema);
+  const messages = buildGroqMessages(options);
 
-  let lastError: unknown = null;
-
-  for (const model of modelsToTry) {
-    try {
-      const responseText = await callSingleGeminiModel(
-        apiKey,
-        model,
-        {
-          ...options,
-          model,
-          fallbackModel: undefined,
-        },
-        22000
-      );
-      if (responseText && responseText.trim()) {
-        modelCooldownUntil.delete(model);
-        return responseText;
-      }
-      lastError = new ApiError('AI javobi bo‘sh qaytdi. Qayta urinib ko‘ring.', 500);
-    } catch (err) {
-      lastError = err;
-      const status = err instanceof ApiError ? err.status : 500;
-      const code = err instanceof ApiError ? err.code : undefined;
-
-      // Key invalid / permission denied: stop retrying models so caller refreshes key / falls back
-      if (status === 401 || status === 403 || code === 'DIRECT_KEY_FALLBACK') {
-        throw err;
-      }
-
-      // Briefly cool down busy/unavailable/not-found models so the next request jumps immediately
-      if (
-        status === 404 ||
-        status === 429 ||
-        status === 500 ||
-        status === 502 ||
-        status === 503 ||
-        status === 504 ||
-        code === 'TIMEOUT' ||
-        code === 'RESOURCE_EXHAUSTED' ||
-        code === 'UNAVAILABLE'
-      ) {
-        const cooldownMs = status === 404 ? 300_000 : status === 429 ? 45_000 : 25_000;
-        modelCooldownUntil.set(model, Date.now() + cooldownMs);
-        continue;
-      }
-
-      // For any other unexpected network/API error, still try the remaining models
-      continue;
-    }
+  const requestBody: Record<string, unknown> = {
+    model: GROQ_MODEL,
+    messages,
+    temperature: wantsJson ? 0.2 : 0.4,
+  };
+  if (options.maxOutputTokens) {
+    requestBody.max_tokens = Math.min(Math.max(128, options.maxOutputTokens), 8192);
+  }
+  if (wantsJson) {
+    requestBody.response_format = { type: 'json_object' };
   }
 
-  if (lastError instanceof ApiError) {
-    throw lastError;
+  let result = await sendGroqChatRequest(apiKey, requestBody, timeoutMs);
+
+  // If Groq rejects strict json_object validation on a complex schema, retry once without response_format
+  if (!result.ok && wantsJson && result.status === 400 && result.raw.toLowerCase().includes('json')) {
+    const fallbackBody = { ...requestBody };
+    delete fallbackBody.response_format;
+    result = await sendGroqChatRequest(apiKey, fallbackBody, timeoutMs);
   }
-  throw new ApiError('AI xizmatida vaqtincha uzilish yuz berdi. Qayta urinib ko‘ring.', 503);
+
+  if (!result.ok) {
+    throw parseGroqRestError(result.status, result.raw);
+  }
+
+  const parsed = JSON.parse(result.raw) as {
+    choices?: Array<{
+      message?: {
+        content?: string;
+      };
+    }>;
+  };
+  const content = parsed.choices?.[0]?.message?.content;
+  if (typeof content !== 'string' || !content.trim()) {
+    throw new ApiError('AI javobi bo‘sh qaytdi. Qayta urinib ko‘ring.', 500);
+  }
+  return content.trim();
 }
 
 function base64ToUint8Array(b64: string): Uint8Array {
@@ -485,62 +474,6 @@ function base64ToUint8Array(b64: string): Uint8Array {
     bytes[i] = binary.charCodeAt(i);
   }
   return bytes;
-}
-
-function uint8ArrayToBase64(bytes: Uint8Array): string {
-  let binary = '';
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-  }
-  return btoa(binary);
-}
-
-function pcmBase64ToWavBytes(rawB64: string): Uint8Array {
-  const rawBytes = base64ToUint8Array(rawB64);
-  const isRiff =
-    rawBytes.length > 44 &&
-    rawBytes[0] === 0x52 &&
-    rawBytes[1] === 0x49 &&
-    rawBytes[2] === 0x46 &&
-    rawBytes[3] === 0x46;
-  const pcmBytes = isRiff ? rawBytes.subarray(44) : rawBytes;
-
-  const wavBytes = new Uint8Array(44 + pcmBytes.length);
-  const view = new DataView(wavBytes.buffer);
-
-  // "RIFF"
-  view.setUint8(0, 0x52);
-  view.setUint8(1, 0x49);
-  view.setUint8(2, 0x46);
-  view.setUint8(3, 0x46);
-  view.setUint32(4, Math.min(0xffffffff, 36 + pcmBytes.length), true);
-  // "WAVE"
-  view.setUint8(8, 0x57);
-  view.setUint8(9, 0x41);
-  view.setUint8(10, 0x56);
-  view.setUint8(11, 0x45);
-  // "fmt "
-  view.setUint8(12, 0x66);
-  view.setUint8(13, 0x6d);
-  view.setUint8(14, 0x74);
-  view.setUint8(15, 0x20);
-  view.setUint32(16, 16, true); // PCM chunk size
-  view.setUint16(20, 1, true); // AudioFormat = PCM
-  view.setUint16(22, 1, true); // NumChannels = 1 (mono)
-  view.setUint32(24, 24000, true); // SampleRate = 24kHz
-  view.setUint32(28, 48000, true); // ByteRate = 24000 * 1 * 2
-  view.setUint16(32, 2, true); // BlockAlign
-  view.setUint16(34, 16, true); // BitsPerSample
-  // "data"
-  view.setUint8(36, 0x64);
-  view.setUint8(37, 0x61);
-  view.setUint8(38, 0x74);
-  view.setUint8(39, 0x61);
-  view.setUint32(40, Math.min(0xffffffff, pcmBytes.length), true);
-
-  wavBytes.set(pcmBytes, 44);
-  return wavBytes;
 }
 
 const DEFAULT_STORE_CONFIG: StoreConfig = {
@@ -595,7 +528,9 @@ async function fetchStoreConfigFromSupabase(): Promise<StoreConfig> {
     if (!Array.isArray(rows) || rows.length === 0) return fallback;
     const row = rows[0] as Record<string, unknown>;
     const settings = (parseJsonMaybe(row.settings) || {}) as Record<string, unknown>;
-    const key = cleanKeyString(settings.geminiKey ?? settings.gemini_key ?? settings.apiKey);
+    const key = cleanKeyString(
+      settings.geminiKey ?? settings.gemini_key ?? settings.groqKey ?? settings.groq_key ?? settings.apiKey
+    );
     if (key) {
       cachedGeminiKey = key;
       cachedGeminiKeyAt = Date.now();
@@ -700,95 +635,15 @@ function handleDirectBlacklistAdd(body: unknown): {
   return { ok: true, entry, entries: next };
 }
 
-async function synthesizeGeminiWavBlob(
-  text: string,
-  voiceName: 'Kore' | 'Charon' = 'Kore',
-  _style = 'Natural 1.0x normal speaking pace, clear and calm native Uzbek announcer reading aloud smoothly without speeding up'
-): Promise<Blob> {
-  void _style;
-  const cleaned = text.replace(/vexora/gi, 'Veksora').replace(/[*#`]/g, '').trim().slice(0, 1200);
-  if (!cleaned) {
-    throw new ApiError('O‘qish uchun matn kiritilmadi.', 400);
-  }
-
-  const cacheKey = `${voiceName}:${cleaned}`;
-  const cachedBlob = ttsWavBlobCache.get(cacheKey);
-  if (cachedBlob) return cachedBlob;
-
-  const apiKey = await resolveGeminiApiKey();
-
-  if (apiKey) {
-    const modelsToTry = ['gemini-2.5-flash-preview-tts'] as const;
-
-    for (const model of modelsToTry) {
-      try {
-        const { endpoint, headers } = buildGeminiRequestTarget(apiKey, model);
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            contents: [
-              {
-                role: 'user',
-                parts: [{ text: cleaned }],
-              },
-            ],
-            generationConfig: {
-              responseModalities: ['AUDIO'],
-              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
-            },
-          }),
-        });
-
-        const raw = await res.text();
-        if (!res.ok) {
-          throw parseGeminiRestError(res.status, raw);
-        }
-
-        const json = JSON.parse(raw) as {
-          candidates?: Array<{
-            content?: {
-              parts?: Array<{ inlineData?: { data?: string } }>;
-            };
-          }>;
-        };
-        const rawAudioB64 = json.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-        if (rawAudioB64) {
-          const wavBytes = pcmBase64ToWavBytes(rawAudioB64);
-          const wavArrayBuffer = new ArrayBuffer(wavBytes.byteLength);
-          new Uint8Array(wavArrayBuffer).set(wavBytes);
-          const blob = new Blob([wavArrayBuffer], { type: 'audio/wav' });
-          if (ttsWavBlobCache.size >= 120) {
-            const oldestKey = ttsWavBlobCache.keys().next().value;
-            if (oldestKey) {
-              ttsWavBlobCache.delete(oldestKey);
-              const oldUrl = ttsAudioUrlCache.get(oldestKey);
-              if (oldUrl) {
-                URL.revokeObjectURL(oldUrl);
-                ttsAudioUrlCache.delete(oldestKey);
-              }
-            }
-          }
-          ttsWavBlobCache.set(cacheKey, blob);
-          return blob;
-        }
-      } catch {
-        // Fall through to backend TTS if browser key failed
-      }
-    }
-  }
-
-  throw new ApiError('Ovoz xizmati vaqtincha mavjud emas.', 503);
-}
-
 export async function synthesizeGeminiWavBase64(
-  text: string,
-  voiceName: 'Kore' | 'Charon' = 'Kore',
-  style?: string
+  _text: string,
+  _voiceName: 'Kore' | 'Charon' = 'Kore',
+  _style?: string
 ): Promise<string> {
-  const blob = await synthesizeGeminiWavBlob(text, voiceName, style);
-  const buf = new Uint8Array(await blob.arrayBuffer());
-  return uint8ArrayToBase64(buf);
+  void _text;
+  void _voiceName;
+  void _style;
+  throw new ApiError('Ovoz xizmati vaqtincha mavjud emas.', 503);
 }
 
 export async function fetchGeminiTtsBlobUrl(text: string): Promise<string> {
@@ -796,18 +651,11 @@ export async function fetchGeminiTtsBlobUrl(text: string): Promise<string> {
   const cacheKey = `Kore:${cleaned}`;
   const existingUrl = ttsAudioUrlCache.get(cacheKey);
   if (existingUrl) return existingUrl;
-
-  const blob = await synthesizeGeminiWavBlob(cleaned, 'Kore');
-  const url = URL.createObjectURL(blob);
-  ttsAudioUrlCache.set(cacheKey, url);
-  return url;
+  throw new ApiError('Ovoz xizmati vaqtincha mavjud emas.', 503);
 }
 
-export function prefetchGeminiTtsBlobUrl(text: string): void {
-  if (!text.trim()) return;
-  void fetchGeminiTtsBlobUrl(text).catch(() => {
-    // Ignore background prefetch errors
-  });
+export function prefetchGeminiTtsBlobUrl(_text: string): void {
+  void _text;
 }
 
 export async function getApiJson<T>(url: string): Promise<T> {
@@ -850,22 +698,30 @@ export async function transcribeAudioWithGemini(audioBase64: string, mimeType = 
   if (!audioBase64.trim()) return '';
   const apiKey = await resolveGeminiApiKey();
   if (!apiKey) return '';
+
   try {
-    const text = await generateGeminiTextWithKey(apiKey, {
-      model: PRIMARY_GEMINI_MODEL,
-      systemInstruction:
-        'Foydalanuvchining ovozli xabarini aniq o‘zbek (lotin) tilidagi matnga aylantirib faqat matnning o‘zini qaytaring.',
-      parts: [
-        {
-          inlineData: {
-            mimeType,
-            data: audioBase64,
-          },
-        },
-        { text: 'Ushbu audiodagi nutqni so‘zma-so‘z matnga yozing.' },
-      ],
+    const bytes = base64ToUint8Array(audioBase64);
+    const arrayBuffer = new ArrayBuffer(bytes.byteLength);
+    new Uint8Array(arrayBuffer).set(bytes);
+    const ext = mimeType.includes('mp4') ? 'm4a' : mimeType.includes('ogg') ? 'ogg' : mimeType.includes('wav') ? 'wav' : 'webm';
+    const audioBlob = new Blob([arrayBuffer], { type: mimeType });
+
+    const formData = new FormData();
+    formData.append('file', audioBlob, `speech.${ext}`);
+    formData.append('model', GROQ_WHISPER_MODEL);
+    formData.append('response_format', 'json');
+    formData.append('language', 'uz');
+
+    const res = await fetch(GROQ_AUDIO_TRANSCRIPTIONS_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: formData,
     });
-    return text.trim();
+    if (!res.ok) return '';
+    const json = (await res.json()) as { text?: string };
+    return typeof json.text === 'string' ? json.text.trim() : '';
   } catch {
     return '';
   }
@@ -897,7 +753,7 @@ export async function postApiJson<T>(url: string, body: unknown): Promise<T> {
 
     try {
       const result = await dispatchAiEndpoint(url, body, {
-        generateText: (options) => generateGeminiTextWithKey(apiKey!, options),
+        generateText: (options) => generateGroqTextWithKey(apiKey!, options),
         synthesizeSpeechBase64: synthesizeGeminiWavBase64,
         parseJson: parseAiJson,
         createBadRequestError: (message: string) => new ApiError(message, 400, 'BAD_USER_INPUT'),
@@ -907,12 +763,12 @@ export async function postApiJson<T>(url: string, body: unknown): Promise<T> {
       if (err instanceof ApiError && err.code === 'BAD_USER_INPUT') {
         throw err;
       }
-      // Refresh Supabase key once and retry directly against Google Gemini REST API
+      // Refresh Supabase key once and retry directly against Groq API
       if (err instanceof ApiError && (err.status === 401 || err.status === 403 || err.code === 'DIRECT_KEY_FALLBACK')) {
         const refreshedKey = await resolveGeminiApiKey(true);
         if (refreshedKey && refreshedKey !== apiKey) {
           const retryResult = await dispatchAiEndpoint(url, body, {
-            generateText: (options) => generateGeminiTextWithKey(refreshedKey, options),
+            generateText: (options) => generateGroqTextWithKey(refreshedKey, options),
             synthesizeSpeechBase64: synthesizeGeminiWavBase64,
             parseJson: parseAiJson,
             createBadRequestError: (message: string) => new ApiError(message, 400, 'BAD_USER_INPUT'),
