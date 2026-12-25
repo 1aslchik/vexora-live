@@ -15,25 +15,16 @@ async function resolveApiKey(): Promise<string> {
       return cloudKey.trim();
     }
   } catch {}
-
-  const local =
-    localStorage.getItem("vexora_api_key") ||
-    localStorage.getItem("qonun_geminiKey") ||
-    "";
-  return local.trim();
+  return (localStorage.getItem("vexora_api_key") || localStorage.getItem("qonun_geminiKey") || "").trim();
 }
 
-export async function callGroqDirect(payload: any): Promise<any> {
+export async function postApiJson<T = any>(_endpoint: string, payload?: any): Promise<T> {
   const apiKey = await resolveApiKey();
+  const dataObj = payload || {};
   const promptText =
-    payload?.prompt ||
-    payload?.query ||
-    payload?.text ||
-    payload?.message ||
-    payload?.input ||
-    payload?.contractText ||
-    payload?.situation ||
-    (typeof payload === "string" ? payload : JSON.stringify(payload));
+    dataObj.prompt || dataObj.query || dataObj.text || dataObj.message || dataObj.input ||
+    dataObj.contractText || dataObj.situation ||
+    (typeof dataObj === "string" ? dataObj : JSON.stringify(dataObj));
 
   const res = await window.fetch(GROQ_URL, {
     method: "POST",
@@ -46,13 +37,9 @@ export async function callGroqDirect(payload: any): Promise<any> {
       messages: new Array(
         {
           role: "system",
-          content:
-            "Sen Vexora.uz platformasining O'zbekiston Respublikasi qonunchiligi va kiber-xavfsizlik bo'yicha professional ekspertisan. Foydalanuvchining savoliga aniq, tushunarli, o'zbek tilida, tegishli moddalar va amaliy harakatlar rejasi bilan javob ber."
+          content: "Sen Vexora.uz platformasining O'zbekiston Respublikasi qonunchiligi va kiber-xavfsizlik bo'yicha professional ekspertisan. Foydalanuvchining savoliga aniq, tushunarli, o'zbek tilida, tegishli moddalar va amaliy harakatlar rejasi bilan javob ber."
         },
-        {
-          role: "user",
-          content: promptText
-        }
+        { role: "user", content: promptText }
       ),
       temperature: 0.4
     })
@@ -74,20 +61,17 @@ export async function callGroqDirect(payload: any): Promise<any> {
     analysis: answerText,
     text: answerText,
     summary: answerText
-  };
-}
-
-export async function postApiJson<T = any>(_endpoint: string, payload?: any): Promise<T> {
-  return (await callGroqDirect(payload || {})) as T;
+  } as T;
 }
 
 export async function getApiJson<T = any>(_endpoint: string): Promise<T> {
   return { ok: true, status: "ok", items: new Array() } as unknown as T;
 }
 
+export const callGroqDirect = postApiJson;
 export const postJson = postApiJson;
 export const apiPost = postApiJson;
 export const apiRequest = postApiJson;
 export const callApi = postApiJson;
-export const callGemini = callGroqDirect;
-export default { getApiJson, postApiJson, postJson, apiPost, apiRequest, callApi, callGemini, callGroqDirect };
+export const callGemini = postApiJson;
+export default { getApiJson, postApiJson, callGroqDirect, postJson, apiPost, apiRequest, callApi, callGemini };
